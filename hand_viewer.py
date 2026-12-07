@@ -28,6 +28,7 @@ import cv2
 import mediapipe as mp
 
 from gestures import classify, fingers_extended, pinch_ratio
+from camera import CameraStream, detection_image, raise_process_priority
 from hand_model import create_landmarker
 
 HERE = Path(__file__).resolve().parent
@@ -78,15 +79,15 @@ def label(frame, text, org, scale=0.55, colour=(255, 255, 255), thickness=1):
     cv2.putText(frame, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, colour, thickness, cv2.LINE_AA)
 
 
-def draw_info_panel(frame, hands_info, fps):
+def draw_info_panel(frame, hands_info, fps, cam_fps=0.0):
     h, w = frame.shape[:2]
-    panel_w = 250
+    panel_w = 300
     overlay = frame.copy()
     cv2.rectangle(overlay, (0, 0), (panel_w, h), (20, 20, 20), -1)
     cv2.addWeighted(overlay, 0.6, frame, 0.4, 0, frame)
 
     y = 28
-    label(frame, f"Hands: {len(hands_info)}   {fps:.0f} fps", (12, y), 0.6)
+    label(frame, f"Hands: {len(hands_info)}   cam {cam_fps:.0f} / track {fps:.0f} fps", (12, y), 0.55)
     y += 22
     label(frame, "VIEWER ONLY - no commands", (12, y), 0.5, (80, 80, 255), 1)
     y += 18
@@ -116,14 +117,19 @@ def main() -> int:
     ap.add_argument("--hands", type=int, default=2, help="max hands to track (1-4)")
     ap.add_argument("--width", type=int, default=1280)
     ap.add_argument("--height", type=int, default=720)
+    ap.add_argument("--fps", type=int, default=60, help="requested camera frame rate")
+    ap.add_argument("--window-width", type=int, default=1280)
     args = ap.parse_args()
 
-    cap = cv2.VideoCapture(args.camera)
+    print(raise_process_priority())
+    cap = CameraStream(args.camera, args.width, args.height, args.fps)
     if not cap.isOpened():
         print(f"Could not open camera {args.camera}. Try --camera 1.", file=sys.stderr)
         return 1
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
+    cam_w, cam_h = cap.size
+    cap.start()
+    cv2.namedWindow("Hand Tracker", cv2.WINDOW_NORMAL)  # drag the edges to resize
+    cv2.resizeWindow("Hand Tracker", args.window_width, int(args.window_width * cam_h / max(cam_w, 1)))
 
     landmarker = create_landmarker(args.hands)
     print("Viewer only: this window shows tracking but sends no commands.")
@@ -131,11 +137,11 @@ def main() -> int:
     show_numbers, show_trails, show_info, mirror = False, True, True, True
     trails: dict[str, dict[str, deque]] = {}
     start = time.monotonic()
-    last_ts, prev_t, fps = -1, start, 0.0
+    last_ts, prev_t, fps, seq = -1, start, 0.0, 0
 
     try:
         while True:
-            ok, frame = cap.read()
+            ok, frame, seq = cap.read(seq)
             if not ok:
                 print("Camera frame grab failed.", file=sys.stderr)
                 break
@@ -143,7 +149,7 @@ def main() -> int:
                 frame = cv2.flip(frame, 1)
             ts = max(int((time.monotonic() - start) * 1000), last_ts + 1)
             last_ts = ts
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            rgb = cv2.cvtColor(detection_image(frame), cv2.COLOR_BGR2RGB)
             result = landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
 
             hands_info = []
@@ -185,7 +191,7 @@ def main() -> int:
             prev_t = now
 
             if show_info:
-                draw_info_panel(frame, sorted(hands_info, key=lambda d: d["side"]), fps)
+                draw_info_panel(frame, sorted(hands_info, key=lambda d: d["side"]), fps, cap.fps)
             cv2.imshow("Hand Tracker", frame)
 
             key = cv2.waitKey(1) & 0xFF

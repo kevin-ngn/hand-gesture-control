@@ -26,7 +26,7 @@ which fingers are up, the pinch distance and the recognized gesture, and fingert
 show how your fingers move. It runs no actions, so it's safe to just play with.
 
 Keys: `n` landmark numbers · `t` trails · `i` info panel · `m` mirror · `s` screenshot · `q` quit.
-Options: `--camera 1`, `--hands 1`, `--width 640 --height 480` (lower resolution means higher FPS on slow machines).
+Options: `--camera 1`, `--hands 1`, `--fps 30`, `--window-width 1600`.
 
 ## Step 2: control your PC with gestures
 
@@ -92,6 +92,17 @@ Gesture names: `open_palm`, `fist`, `point`, `gun`, `peace`, `three`, `four`, `t
 Action types: `key`, `hotkey`, `type`, `scroll`, `click`, `command`, `print`, `none`.
 Key names follow pyautogui (`volumeup`, `volumemute`, `playpause`, `left`, `win`, `ctrl`, `f5`, letters...).
 
+**Camera & speed:**
+- `camera_width` / `camera_height` / `camera_fps`: requested camera mode (default 1280×720 at 60 fps).
+  Your webcam gives the closest mode it supports.
+- `camera_mjpg`: ask for the compressed MJPG format, which many webcams need for 60 fps. Set it to `false` if the image looks wrong.
+- `detect_width`: tracking runs on a copy shrunk to this width (default 640), so the camera size doesn't slow it down.
+- `window_width`: starting window size; you can also drag the window edges.
+- The top-right shows **cam X / track Y fps**. If *track* is much lower than *cam*, your PC is the
+  limit (close heavy apps or lower `camera_width`). If *cam* is low (~30 or less), the webcam is the
+  limit: more light helps, because many webcams drop their frame rate in dim rooms.
+- The app asks Windows for high process priority on start.
+
 Tuning: `hold_frames` (raise it if hold gestures trigger by accident), `cooldown_seconds`
 (minimum time between hold commands).
 
@@ -115,6 +126,7 @@ python tests/test_controls.py
 - `tracker.py`: gesture control app (commands, HUD, mouse control)
 - `controls.py`: swipes, two-hand zoom, Alt-Tab toggle, smooth scrolling, fist→open
 - `hand_model.py`: downloads and loads the hand model
+- `camera.py`: threaded 60 fps webcam capture, process priority
 - `gestures.py`: gesture classification from landmarks, swipe detection, debouncing
 - `actions.py`: sends keys / scroll / clicks and runs configured actions
 - `config.json`: your gesture → action mappings

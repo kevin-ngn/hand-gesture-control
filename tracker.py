@@ -31,6 +31,7 @@ from controls import (
     wrist,
 )
 from gestures import INDEX_TIP, GestureStabilizer, classify, hand_size
+from camera import CameraStream, detection_image, raise_process_priority
 from hand_model import create_landmarker
 from hand_viewer import draw_hand, label
 
@@ -72,7 +73,7 @@ class MouseController:
         self._pos = None
 
 
-def draw_hud(frame, gesture, banner, commands_on, log, fps, dry_run):
+def draw_hud(frame, gesture, banner, commands_on, log, fps, cam_fps, dry_run):
     h, w = frame.shape[:2]
     overlay = frame.copy()
     cv2.rectangle(overlay, (0, 0), (w, 44), (20, 20, 20), -1)
@@ -84,7 +85,9 @@ def draw_hud(frame, gesture, banner, commands_on, log, fps, dry_run):
     label(frame, state, (12, 29), 0.65, (120, 255, 120) if commands_on else (80, 80, 255), 2)
     state_w = cv2.getTextSize(state, cv2.FONT_HERSHEY_SIMPLEX, 0.65, 2)[0][0]
     label(frame, f"gesture: {gesture or '-'}", (max(int(w * 0.42), state_w + 40), 29), 0.65)
-    label(frame, f"{fps:.0f} fps", (w - 85, 29), 0.55, (200, 200, 200))
+    # Camera = frames the webcam delivers; tracking = frames the app processes.
+    # If tracking is well below camera, the PC is the limit; otherwise the camera is.
+    label(frame, f"cam {cam_fps:.0f} / track {fps:.0f} fps", (w - 230, 29), 0.55, (200, 200, 200))
 
     if banner is not None:
         text, colour = banner
@@ -144,23 +147,34 @@ def main() -> int:
     zoom = TwoHandZoom(zoom_cfg.get("step", 0.08), pinch_threshold) if zoom_cfg.get("enabled", True) else None
     fist_open = FistThenOpen(max_gap_s=fo_cfg.get("max_gap_seconds", 1.0)) if fo_cfg.get("enabled", True) else None
 
+    print(raise_process_priority())
     cam_index = args.camera if args.camera is not None else cfg.get("camera_index", 0)
-    cap = cv2.VideoCapture(cam_index)
+    cap = CameraStream(
+        cam_index,
+        cfg.get("camera_width", 1280),
+        cfg.get("camera_height", 720),
+        cfg.get("camera_fps", 60),
+        cfg.get("camera_mjpg", True),
+    )
     if not cap.isOpened():
         print(f"Could not open camera {cam_index}. Try --camera 1.", file=sys.stderr)
         return 1
-    # A smaller image is processed faster -> more frames per second -> fast flicks
-    # are sampled more often. The hand model works on a 224px image anyway.
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, cfg.get("camera_width", 960))
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cfg.get("camera_height", 540))
-    cap.set(cv2.CAP_PROP_FPS, cfg.get("camera_fps", 30))
+    cam_w, cam_h = cap.size
+    print(f"Camera: {cam_w}x{cam_h}")
+    cap.start()
+    detect_width = cfg.get("detect_width", 640)
+    window_width = cfg.get("window_width", 1280)
+    window_name = "Hand Gesture Control"
+    if not args.no_preview:
+        cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)  # drag the edges to resize
+        cv2.resizeWindow(window_name, window_width, int(window_width * cam_h / max(cam_w, 1)))
 
     landmarker = create_landmarker(num_hands=2)
     commands_on, show_numbers = True, False
     log: list[str] = []
     flash: tuple[str, tuple, float] | None = None  # short-lived banner, e.g. after a scroll
     start = time.monotonic()
-    last_ts, prev_t, fps = -1, start, 0.0
+    last_ts, prev_t, fps, seq = -1, start, 0.0, 0
     print("Running. Press c to pause commands, q or Esc to quit.")
 
     def add_log(text: str) -> None:
@@ -177,7 +191,7 @@ def main() -> int:
 
     try:
         while True:
-            ok, frame = cap.read()
+            ok, frame, seq = cap.read(seq)
             if not ok:
                 print("Camera frame grab failed.", file=sys.stderr)
                 break
@@ -185,7 +199,8 @@ def main() -> int:
             fh, fw = frame.shape[:2]
             ts = max(int((time.monotonic() - start) * 1000), last_ts + 1)
             last_ts = ts
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            # Track on a smaller copy (fast); draw on the full-size frame (sharp).
+            rgb = cv2.cvtColor(detection_image(frame, detect_width), cv2.COLOR_BGR2RGB)
             result = landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
 
             hands = list(result.hand_landmarks)
@@ -288,8 +303,8 @@ def main() -> int:
                     banner = (flash[0], flash[1])
                 elif alt_tab and alt_tab.is_open:
                     banner = (f"ALT-TAB  window {alt_tab.position}   swipe left/right, 3 fingers to switch", BLUE)
-                draw_hud(frame, gesture, banner, commands_on, log, fps, args.dry_run)
-                cv2.imshow("Hand Gesture Control", frame)
+                draw_hud(frame, gesture, banner, commands_on, log, fps, cap.fps, args.dry_run)
+                cv2.imshow(window_name, frame)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
                     break

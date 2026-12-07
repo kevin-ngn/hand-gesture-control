@@ -127,7 +127,7 @@ def main() -> int:
 
     two_finger = (
         SwipeTracker([tf_cfg.get("gesture", "peace")], two_fingertips,
-                     tf_cfg.get("min_distance", 0.12), tf_cfg.get("window_seconds", 0.4))
+                     tf_cfg.get("min_distance", 0.12), tf_cfg.get("window_seconds", 0.6))
         if tf_cfg.get("enabled", True) else None
     )
     scroll_notches = float(tf_cfg.get("scroll_notches", 6))
@@ -136,7 +136,7 @@ def main() -> int:
 
     palm = (
         SwipeTracker(palm_cfg.get("gestures", ["open_palm", "four"]), wrist,
-                     palm_cfg.get("min_distance", 0.25), palm_cfg.get("window_seconds", 0.4))
+                     palm_cfg.get("min_distance", 0.25), palm_cfg.get("window_seconds", 0.6))
         if palm_cfg.get("enabled", True) else None
     )
     alt_tab = AltTabToggle(alt_cfg.get("auto_close_seconds", 3)) if alt_cfg.get("enabled", True) else None
@@ -149,8 +149,11 @@ def main() -> int:
     if not cap.isOpened():
         print(f"Could not open camera {cam_index}. Try --camera 1.", file=sys.stderr)
         return 1
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+    # A smaller image is processed faster -> more frames per second -> fast flicks
+    # are sampled more often. The hand model works on a 224px image anyway.
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, cfg.get("camera_width", 960))
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cfg.get("camera_height", 540))
+    cap.set(cv2.CAP_PROP_FPS, cfg.get("camera_fps", 30))
 
     landmarker = create_landmarker(num_hands=2)
     commands_on, show_numbers = True, False
@@ -217,6 +220,8 @@ def main() -> int:
 
                     # Two-finger swipes: up/down scroll; left/right move in Alt-Tab.
                     s = two_finger.update(lms, gesture, now) if two_finger else None
+                    if s and palm:
+                        palm.suppress(0.6, now)  # a blurred ✌️ can look like an open palm
                     if s in ("swipe_up", "swipe_down"):
                         up = s == "swipe_up"
                         direction = (-1 if up else 1) if natural else (1 if up else -1)
@@ -234,6 +239,8 @@ def main() -> int:
 
                     # Open-palm swipes (also move through Alt-Tab while it's open).
                     s = palm.update(lms, gesture, now) if palm else None
+                    if s and two_finger:
+                        two_finger.suppress(0.6, now)
                     if s:
                         if alt_tab and alt_tab.is_open and s in ("swipe_left", "swipe_right"):
                             step = 1 if s == "swipe_right" else -1

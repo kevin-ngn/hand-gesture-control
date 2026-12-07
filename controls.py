@@ -67,7 +67,10 @@ def wrist(lms) -> tuple[float, float]:
 class SwipeTracker:
     """Detects swipes while the hand holds one of `gestures`.
 
-    - Tolerates a few frames of misclassification (fast motion blurs the pose).
+    Built to survive fast flicks, where the webcam image blurs:
+    - Once the pose is seen, keeps following the hand for `grace_s` seconds even if
+      the pose is misread or the hand briefly vanishes. If the hand reappears further
+      along, that still counts as a swipe.
     - Ignores the "return stroke": after a swipe, the opposite direction is blocked
       for a moment so bringing your hand back doesn't trigger the reverse command.
     """
@@ -77,32 +80,42 @@ class SwipeTracker:
         gestures,
         point_fn=two_fingertips,
         min_distance=0.12,
-        window_s=0.35,
-        grace_frames=3,
+        window_s=0.6,
+        grace_s=0.35,
         repeat_gap_s=0.3,
         opposite_gap_s=0.8,
     ):
         self.gestures = set(gestures)
         self.point_fn = point_fn
-        self.detector = SwipeDetector(min_distance, window_s)
-        self.grace_frames = grace_frames
+        self.detector = SwipeDetector(min_distance, window_s, min_points=2)
+        self.grace_s = grace_s
         self.repeat_gap_s = repeat_gap_s
         self.opposite_gap_s = opposite_gap_s
-        self._misses = 0
+        self._armed_until = -1.0
+        self._suppressed_until = -1.0
         self._last: tuple[str, float] | None = None
 
     def reset(self) -> None:
         self.detector.reset()
-        self._misses = 0
+        self._armed_until = -1.0
+
+    def suppress(self, seconds: float, now=None) -> None:
+        """Ignore this tracker for a moment (e.g. another swipe type just fired)."""
+        self._suppressed_until = _now(now) + seconds
+        self.reset()
 
     def update(self, lms, gesture, now=None) -> str | None:
         now = _now(now)
-        if lms is None or gesture not in self.gestures:
-            self._misses += 1
-            if self._misses > self.grace_frames:
-                self.detector.reset()
+        if now < self._suppressed_until:
             return None
-        self._misses = 0
+        if lms is not None and gesture in self.gestures:
+            self._armed_until = now + self.grace_s
+        elif now > self._armed_until:
+            self.detector.reset()  # pose gone for too long
+            return None
+        if lms is None:
+            return None  # hand blurred away: keep history, wait for it to come back
+
         x, y = self.point_fn(lms)
         s = self.detector.update(x, y, now)
         if s is None:

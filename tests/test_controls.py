@@ -55,7 +55,7 @@ FPS = 30
 
 
 def test_two_finger_swipe_up_then_return_is_ignored():
-    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.6)
     out = []
     frame = 0
     for y in [0.7] * 3 + [0.7 - k * 0.03 for k in range(1, 9)]:  # fast flick up
@@ -69,7 +69,7 @@ def test_two_finger_swipe_up_then_return_is_ignored():
 
 
 def test_swipe_survives_brief_misclassification():
-    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.6)
     out = []
     for k in range(10):
         g = "three" if k == 4 else "peace"  # one blurry frame mid-swipe
@@ -83,16 +83,42 @@ def wrist_turn(direction, k):
 
 
 def test_sideways_wrist_flick_is_detected():
-    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.6)
     out = [t.update(wrist_turn(+1, k), "peace", k / FPS) for k in range(8)]
     assert "swipe_right" in out, out
-    t2 = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
+    t2 = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.6)
     out = [t2.update(wrist_turn(-1, k), "peace", k / FPS) for k in range(8)]
     assert "swipe_left" in out, out
 
 
+def test_fast_flick_with_lost_frames():
+    """Fast flick: hand blurs out (None) and is misread mid-motion, then reappears."""
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.6)
+    seq = [(0.40, "peace"), (0.41, "peace"), (None, None), (None, None),
+           (None, None), (0.62, "open_palm"), (0.63, "peace")]
+    out = []
+    for k, (x, g) in enumerate(seq):
+        lms = pts("peace", (x, 0.7)) if x is not None else None
+        out.append(t.update(lms, g, k / FPS))
+    assert "swipe_right" in out, out
+
+
+def test_moderate_speed_sweep_counts():
+    """A deliberate half-second sweep also counts, so you don't need to flick fast."""
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.6)
+    out = [t.update(pts("peace", (0.6 - k * 0.009, 0.7)), "peace", k / FPS) for k in range(18)]
+    assert "swipe_left" in out, out
+
+
+def test_suppress_blocks_other_tracker():
+    t = SwipeTracker(["open_palm"], two_fingertips, min_distance=0.12, window_s=0.6)
+    t.suppress(0.6, now=0)
+    out = [t.update(pts("open_palm", (0.4 + k * 0.05, 0.7)), "open_palm", k / FPS) for k in range(8)]
+    assert not any(out)
+
+
 def test_slow_drift_is_not_a_swipe():
-    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.6)
     out = [t.update(pts("peace", (0.5, 0.7 - k * 0.003)), "peace", k / FPS) for k in range(60)]
     assert not any(out)
 

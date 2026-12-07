@@ -146,9 +146,10 @@ def classify(lms: Sequence, pinch_threshold: float = 0.3) -> str | None:
 class SwipeDetector:
     """Detects fast horizontal/vertical hand movement while a given gesture is held."""
 
-    def __init__(self, min_distance: float = 0.25, window_s: float = 0.4):
+    def __init__(self, min_distance: float = 0.25, window_s: float = 0.4, min_points: int = 3):
         self.min_distance = min_distance
         self.window_s = window_s
+        self.min_points = min_points
         self.history: deque[tuple[float, float, float]] = deque()
 
     def reset(self) -> None:
@@ -159,7 +160,7 @@ class SwipeDetector:
         self.history.append((now, x, y))
         while self.history and now - self.history[0][0] > self.window_s:
             self.history.popleft()
-        if len(self.history) < 3:
+        if len(self.history) < self.min_points:
             return None
         _, x0, y0 = self.history[0]
         dx, dy = x - x0, y - y0

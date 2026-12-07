@@ -6,7 +6,7 @@ Run `py -3.12 tracker.py`. Every gesture is mirrored like a mirror: your right i
 
 | Control | How to do it | What happens |
 |---|---|---|
-| **Volume slider** | Pinch thumb + index on **one hand**, hold briefly, then move the hand **up / down** | Louder / quieter (about 2% per step). Let go of the pinch to stop. |
+| **Volume slider** | Pinch thumb + index on **one hand**, hold briefly, then move the hand **up / down** | Louder / quieter (about 10% per step). Let go of the pinch to stop. |
 | **Zoom** | Pinch thumb + index on **both hands**, then pull hands **apart / together** | Zoom in / out (Ctrl + mouse wheel). Let go of either pinch to stop. |
 | **Scroll** | ✌️ index + middle finger, quick **flick up / down** | Scrolls the page (touchpad style: flick up = move down the page) |
 
@@ -34,8 +34,6 @@ If your hand leaves the camera for 3 seconds while it's open, it switches automa
 |---|---|
 | ✊ **Fist, then open your hand** (within 1 second) | Mute / unmute |
 | 🤘 index + pinky | Play / pause |
-| 👍 thumbs up | Volume up (one step) |
-| 👎 thumbs down | Volume down (one step) |
 
 ## Keyboard (click the camera window first)
 
@@ -60,5 +58,5 @@ In mouse mode, pinch means click, so the pinch volume slider is turned off.
 ## Spare gestures (no command yet; set one in `config.json` → `"actions"`)
 
 `point` (index only), `gun` (thumb + index "L"), `four` (four fingers, thumb tucked),
-`call_me` (thumb + pinky), and ✌️ flicks left/right while Alt-Tab is closed
+`call_me` (thumb + pinky), `thumbs_up`, `thumbs_down`, and ✌️ flicks left/right while Alt-Tab is closed
 (`two_finger_left` / `two_finger_right`).

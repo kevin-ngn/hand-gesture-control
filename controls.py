@@ -306,8 +306,10 @@ class FistThenOpen:
 class PinchVolume:
     """One hand pinching (thumb + index) acts as a volume slider: move up = louder."""
 
-    def __init__(self, step=0.035, enter_ratio=0.3, keep_ratio=0.5, hold_frames=5, release_frames=4):
-        self.step = step  # vertical movement (frame heights) per volume key press (~2%)
+    def __init__(self, step=0.035, enter_ratio=0.3, keep_ratio=0.5, hold_frames=5, release_frames=4,
+                 presses_per_step=5):
+        self.step = step  # vertical movement (frame heights) per volume step
+        self.presses_per_step = presses_per_step  # each Windows volume key press is ~2%
         self.enter_ratio = enter_ratio
         self.keep_ratio = keep_ratio
         self.hold_frames = hold_frames
@@ -353,11 +355,13 @@ class PinchVolume:
         self._misses = 0
         y = self._smooth(self._y(hand))
         while self._anchor - y >= self.step:  # hand moved up
-            runner.press("volumeup")
+            for _ in range(self.presses_per_step):
+                runner.press("volumeup")
             self._anchor -= self.step
             self.level += 1
         while y - self._anchor >= self.step:  # hand moved down
-            runner.press("volumedown")
+            for _ in range(self.presses_per_step):
+                runner.press("volumedown")
             self._anchor += self.step
             self.level -= 1
         return True, None

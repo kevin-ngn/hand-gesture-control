@@ -168,7 +168,8 @@ def main() -> int:
     zoom = TwoHandZoom(zoom_cfg.get("step", 0.08), pinch_threshold) if zoom_cfg.get("enabled", True) else None
     # In mouse mode a pinch is a click, so the pinch volume slider is off there.
     volume = (
-        PinchVolume(vol_cfg.get("step", 0.035), pinch_threshold, hold_frames=vol_cfg.get("hold_frames", 5))
+        PinchVolume(vol_cfg.get("step", 0.035), pinch_threshold, hold_frames=vol_cfg.get("hold_frames", 5),
+                    presses_per_step=vol_cfg.get("presses_per_step", 5))
         if vol_cfg.get("enabled", True) and mouse is None
         else None
     )
@@ -337,7 +338,7 @@ def main() -> int:
                     draw_hand(frame, hand, show_numbers)
                 banner = None
                 if volume and volume.active:
-                    banner = (f"VOLUME {volume.level:+d}   move up = louder, down = quieter", (200, 80, 200))
+                    banner = (f"VOLUME {volume.level * volume.presses_per_step * 2:+d}%   move up = louder, down = quieter", (200, 80, 200))
                 elif zoom and zoom.active:
                     banner = (f"ZOOM {zoom.level:+d}   pull apart = in, together = out", ORANGE)
                 elif flash and now < flash[2]:

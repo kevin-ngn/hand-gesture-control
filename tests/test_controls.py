@@ -228,7 +228,7 @@ def test_fist_then_open():
 
 
 def test_pinch_volume_slider():
-    v, r = PinchVolume(step=0.035, hold_frames=3), FakeRunner()
+    v, r = PinchVolume(step=0.035, hold_frames=3, presses_per_step=1), FakeRunner()
     for _ in range(3):
         active, ev = v.update([pinching_hand((0.5, 0.6))], r)
     assert active and ev == "start"
@@ -244,6 +244,17 @@ def test_pinch_volume_slider():
     assert r.events.count(("press", "volumedown")) >= 3
     evs = [v.update([pts("open_palm", (0.5, 0.6))], r)[1] for _ in range(4)]
     assert evs[-1] == "stop" and not v.active
+
+
+def test_pinch_volume_presses_five_times_per_step():
+    v, r = PinchVolume(step=0.035, hold_frames=3), FakeRunner()
+    for _ in range(3):
+        v.update([pinching_hand((0.5, 0.6))], r)
+    for k in range(1, 6):
+        v.update([pinching_hand((0.5, 0.6 - k * 0.01))], r)
+    for _ in range(5):
+        v.update([pinching_hand((0.5, 0.55))], r)
+    assert v.level == 1 and r.events.count(("press", "volumeup")) == 5, r.events
 
 
 def test_pinch_volume_stays_off_for_two_hand_pinch():

@@ -40,6 +40,7 @@
   "pinch_volume": {
     "enabled": true,
     "step": 0.035,
+    "presses_per_step": 5,
     "hold_frames": 5
   },
 
@@ -59,8 +60,8 @@
   "actions": {
     "fist_then_open":   {"type": "key", "key": "volumemute"},
     "rock":             {"type": "key", "key": "playpause"},
-    "thumbs_up":        {"type": "key", "key": "volumeup"},
-    "thumbs_down":      {"type": "key", "key": "volumedown"},
+    "thumbs_up":        {"type": "none"},
+    "thumbs_down":      {"type": "none"},
 
     "two_finger_left":  {"type": "none"},
     "two_finger_right": {"type": "none"},

@@ -1,19 +1,39 @@
-"""Continuous gesture controls: scroll, zoom and Alt-Tab.
+"""Gesture controls that need more than "hold a pose": swipes, two-hand zoom,
+the Alt-Tab toggle, smooth scrolling and the fist -> open hand sequence.
 
-A *mode* starts when you hold its gesture for a few frames, then follows your hand
-until you change the gesture (or your hand leaves the frame):
-
-    scroll   two fingers up (peace)      move hand up/down -> page scrolls with it
-    zoom     thumb + index "L" (gun)     spread fingers -> zoom in, close -> zoom out
-    alt_tab  three fingers               opens the switcher; move left/right to pick,
-                                         open your hand (or drop it) to switch
+    two-finger swipe   ✌️ flick up/down -> scroll, left/right -> next/previous window
+                       while Alt-Tab is open
+    two-hand zoom      pinch thumb+index on BOTH hands, pull apart = zoom in,
+                       push together = zoom out
+    Alt-Tab toggle     3 fingers opens the switcher (Alt stays held), 3 fingers again
+                       switches to the selected window
+    fist -> open hand  e.g. toggle mute
 """
 
 from __future__ import annotations
 
-from typing import Sequence
+import math
+import time
 
-from gestures import INDEX_MCP, MIDDLE_MCP, WRIST, fingers_extended, pinch_ratio
+from gestures import (
+    INDEX_MCP,
+    INDEX_TIP,
+    MIDDLE_MCP,
+    THUMB_TIP,
+    SwipeDetector,
+    pinch_ratio,
+)
+
+OPPOSITE = {
+    "swipe_up": "swipe_down",
+    "swipe_down": "swipe_up",
+    "swipe_left": "swipe_right",
+    "swipe_right": "swipe_left",
+}
+
+
+def _now(now):
+    return time.monotonic() if now is None else now
 
 
 class _Smooth:
@@ -28,191 +48,219 @@ class _Smooth:
         return self.value
 
 
-class Mode:
-    name = "mode"
-
-    def __init__(self, gesture: str):
-        self.gesture = gesture
-        self.status = ""
-
-    def keep(self, f: dict[str, bool]) -> bool:
-        """Is the hand still in this mode's pose? (looser than the entry gesture)"""
-        raise NotImplementedError
-
-    def start(self, lms: Sequence, runner) -> None: ...
-    def step(self, lms: Sequence, runner) -> None: ...
-    def stop(self, runner) -> None: ...
+def knuckles(lms) -> tuple[float, float]:
+    """Index/middle knuckle midpoint: tracks the hand without finger-flex wobble."""
+    return (lms[INDEX_MCP].x + lms[MIDDLE_MCP].x) / 2, (lms[INDEX_MCP].y + lms[MIDDLE_MCP].y) / 2
 
 
-class ScrollMode(Mode):
-    """Trackpad-style scrolling: the page follows your hand's vertical movement."""
+def wrist(lms) -> tuple[float, float]:
+    return lms[0].x, lms[0].y
 
-    name = "scroll"
 
-    def __init__(self, gesture="peace", sensitivity=40.0, invert=False, deadzone=0.002):
-        super().__init__(gesture)
-        self.sensitivity = sensitivity  # wheel notches per full frame height of movement
-        self.invert = invert
-        self.deadzone = deadzone
+class SwipeTracker:
+    """Detects swipes while the hand holds one of `gestures`.
 
-    def keep(self, f):
-        return f["index"] and f["middle"] and not f["ring"] and not f["pinky"]
+    - Tolerates a few frames of misclassification (fast motion blurs the pose).
+    - Ignores the "return stroke": after a swipe, the opposite direction is blocked
+      for a moment so bringing your hand back doesn't trigger the reverse command.
+    """
 
-    @staticmethod
-    def _y(lms):
-        # Knuckles, not fingertips: they don't move when the fingers flex.
-        return (lms[INDEX_MCP].y + lms[MIDDLE_MCP].y) / 2
+    def __init__(
+        self,
+        gestures,
+        point_fn=knuckles,
+        min_distance=0.15,
+        window_s=0.35,
+        grace_frames=3,
+        repeat_gap_s=0.3,
+        opposite_gap_s=0.8,
+    ):
+        self.gestures = set(gestures)
+        self.point_fn = point_fn
+        self.detector = SwipeDetector(min_distance, window_s)
+        self.grace_frames = grace_frames
+        self.repeat_gap_s = repeat_gap_s
+        self.opposite_gap_s = opposite_gap_s
+        self._misses = 0
+        self._last: tuple[str, float] | None = None
 
-    def start(self, lms, runner):
-        self._smooth = _Smooth(0.5)
-        self._last = self._smooth(self._y(lms))
-        self.total = 0
-        self.status = "SCROLL  move hand up / down"
+    def reset(self) -> None:
+        self.detector.reset()
+        self._misses = 0
 
-    def step(self, lms, runner):
-        y = self._smooth(self._y(lms))
-        dy = self._last - y  # positive when the hand moves up
-        self._last = y
-        if abs(dy) < self.deadzone:
+    def update(self, lms, gesture, now=None) -> str | None:
+        now = _now(now)
+        if lms is None or gesture not in self.gestures:
+            self._misses += 1
+            if self._misses > self.grace_frames:
+                self.detector.reset()
+            return None
+        self._misses = 0
+        x, y = self.point_fn(lms)
+        s = self.detector.update(x, y, now)
+        if s is None:
+            return None
+        if self._last is not None:
+            last_dir, last_t = self._last
+            if now - last_t < self.repeat_gap_s:
+                return None
+            if s == OPPOSITE[last_dir] and now - last_t < self.opposite_gap_s:
+                return None
+        self._last = (s, now)
+        return s
+
+
+class SmoothScroller:
+    """Turns a "scroll N notches" request into a short glide over several frames."""
+
+    def __init__(self, drain: float = 0.35):
+        self.drain = drain
+        self.pending = 0.0
+
+    def add(self, notches: float) -> None:
+        self.pending += notches
+
+    def update(self, runner) -> None:
+        if abs(self.pending) < 0.05:
+            self.pending = 0.0
             return
-        notches = dy * self.sensitivity * (-1 if self.invert else 1)
-        runner.scroll_notches(notches)
-        self.total += notches
-        arrow = "up" if notches > 0 else "down"
-        self.status = f"SCROLL  {arrow}  ({self.total:+.0f})"
+        step = self.pending * self.drain
+        if abs(step) < 0.3:  # finish the tail promptly
+            step = math.copysign(min(0.3, abs(self.pending)), self.pending)
+        runner.scroll_notches(step)
+        self.pending -= step
 
 
-class ZoomMode(Mode):
-    """Pinch to zoom: thumb-index distance controls Ctrl+wheel zoom steps."""
+class TwoHandZoom:
+    """Both hands pinching: the distance between the pinches drives Ctrl+wheel zoom."""
 
-    name = "zoom"
-
-    def __init__(self, gesture="gun", step=0.15):
-        super().__init__(gesture)
-        self.step_size = step  # change in (thumb-index distance / hand size) per zoom step
-
-    def keep(self, f):
-        # Only the other three fingers matter: index and thumb move while zooming.
-        return not f["middle"] and not f["ring"] and not f["pinky"]
-
-    def start(self, lms, runner):
-        self._smooth = _Smooth(0.6)
-        self._anchor = self._smooth(pinch_ratio(lms))
-        self.level = 0
-        self.status = "ZOOM  spread = in, pinch = out"
-
-    def step(self, lms, runner):
-        r = self._smooth(pinch_ratio(lms))
-        while r - self._anchor >= self.step_size:
-            runner.ctrl_scroll(+1)
-            self._anchor += self.step_size
-            self.level += 1
-        while self._anchor - r >= self.step_size:
-            runner.ctrl_scroll(-1)
-            self._anchor -= self.step_size
-            self.level -= 1
-        self.status = f"ZOOM  {self.level:+d}"
-
-
-class AltTabMode(Mode):
-    """Holds Alt, tabs through windows as the hand moves sideways, releases on exit."""
-
-    name = "alt_tab"
-
-    def __init__(self, gesture="three", step=0.07):
-        super().__init__(gesture)
-        self.step_size = step  # fraction of frame width per window
-
-    def keep(self, f):
-        return f["index"] and f["middle"] and f["ring"] and not f["pinky"]
-
-    def start(self, lms, runner):
-        self._smooth = _Smooth(0.5)
-        self._anchor = self._smooth(lms[WRIST].x)
-        self.pos = 1
-        runner.key_down("alt")
-        runner.press("tab")
-        self.status = "ALT-TAB  move left/right, open hand to switch"
-
-    def step(self, lms, runner):
-        x = self._smooth(lms[WRIST].x)
-        while x - self._anchor >= self.step_size:
-            runner.press("tab")
-            self._anchor += self.step_size
-            self.pos += 1
-        while self._anchor - x >= self.step_size:
-            runner.hotkey("shift", "tab")
-            self._anchor -= self.step_size
-            self.pos -= 1
-        self.status = f"ALT-TAB  window {self.pos:+d}  (open hand to switch)"
-
-    def stop(self, runner):
-        runner.key_up("alt")
-
-
-class ModeManager:
-    """Starts a mode when its gesture is held, keeps it while the pose holds, stops it after."""
-
-    def __init__(self, modes: list[Mode], hold_frames: int = 5, release_frames: int = 6):
-        self.modes = {m.gesture: m for m in modes}
+    def __init__(self, step=0.08, enter_ratio=0.3, keep_ratio=0.5, hold_frames=3, release_frames=4):
+        self.step = step  # change in hand distance (frame heights) per zoom step
+        self.enter_ratio = enter_ratio
+        self.keep_ratio = keep_ratio  # looser while zooming so it doesn't drop out
         self.hold_frames = hold_frames
         self.release_frames = release_frames
-        self.active: Mode | None = None
-        self._candidate: str | None = None
+        self.active = False
+        self.level = 0
         self._count = 0
         self._misses = 0
 
-    @property
-    def entry_gestures(self) -> set[str]:
-        return set(self.modes)
+    @staticmethod
+    def _pinch_point(lms, aspect):
+        x = (lms[THUMB_TIP].x + lms[INDEX_TIP].x) / 2 * aspect
+        y = (lms[THUMB_TIP].y + lms[INDEX_TIP].y) / 2
+        return x, y
 
-    def update(self, lms, gesture: str | None, runner) -> tuple[bool, str | None]:
-        """Returns (consumed, event). consumed=True means a mode owns this frame;
-        event is "start:<mode>" or "stop:<mode>" when that happens."""
-        if self.active is not None:
-            if lms is not None and self.active.keep(fingers_extended(lms)):
-                self._misses = 0
-                self.active.step(lms, runner)
-                return True, None
+    def _distance(self, hands, aspect) -> float | None:
+        thr = self.keep_ratio if self.active else self.enter_ratio
+        pinching = [h for h in hands if pinch_ratio(h) < thr]
+        if len(pinching) < 2:
+            return None
+        (ax, ay), (bx, by) = (self._pinch_point(h, aspect) for h in pinching[:2])
+        return math.hypot(ax - bx, ay - by)
+
+    def update(self, hands, runner, aspect=16 / 9) -> tuple[bool, str | None]:
+        """Returns (active, event) where event is "start" / "stop" when that happens."""
+        d = self._distance(hands, aspect)
+        if not self.active:
+            if d is None:
+                self._count = 0
+                return False, None
+            self._count += 1
+            if self._count < self.hold_frames:
+                return False, None
+            self.active, self._misses, self.level = True, 0, 0
+            self._smooth = _Smooth(0.5)
+            self._anchor = self._smooth(d)
+            return True, "start"
+
+        if d is None:
             self._misses += 1
             if self._misses >= self.release_frames:
-                name = self.active.name
-                self.stop(runner)
-                return True, f"stop:{name}"
+                self.active, self._count = False, 0
+                return True, "stop"
             return True, None
 
-        if gesture in self.modes:
-            self._count = self._count + 1 if gesture == self._candidate else 1
-            self._candidate = gesture
-            if self._count >= self.hold_frames:
-                self.active = self.modes[gesture]
-                self._misses = 0
-                self._count = 0
-                self.active.start(lms, runner)
-                return True, f"start:{self.active.name}"
+        self._misses = 0
+        r = self._smooth(d)
+        while r - self._anchor >= self.step:
+            runner.ctrl_scroll(+1)
+            self._anchor += self.step
+            self.level += 1
+        while self._anchor - r >= self.step:
+            runner.ctrl_scroll(-1)
+            self._anchor -= self.step
+            self.level -= 1
+        return True, None
+
+
+class AltTabToggle:
+    """Opens the Alt-Tab switcher and keeps Alt held until toggled again."""
+
+    def __init__(self, auto_close_s: float = 3.0):
+        self.auto_close_s = auto_close_s
+        self.is_open = False
+        self.position = 0
+        self._last_hand = 0.0
+
+    def toggle(self, runner, now=None) -> str:
+        if self.is_open:
+            self.close(runner)
+            return "alt-tab: switched"
+        runner.key_down("alt")
+        runner.press("tab")
+        self.is_open, self.position = True, 1
+        self._last_hand = _now(now)
+        return "alt-tab: opened"
+
+    def move(self, direction: int, runner) -> None:
+        if direction > 0:
+            runner.press("tab")
         else:
-            self._candidate, self._count = None, 0
-        return False, None
+            runner.hotkey("shift", "tab")
+        self.position += direction
 
-    def stop(self, runner) -> None:
-        if self.active is not None:
-            try:
-                self.active.stop(runner)
-            finally:
-                self.active = None
-                self._candidate, self._count, self._misses = None, 0, 0
+    def close(self, runner) -> None:
+        if self.is_open:
+            self.is_open = False
+            runner.key_up("alt")
+
+    def update(self, hand_present: bool, runner, now=None) -> str | None:
+        """Safety: if your hand disappears for a while, let go of Alt (selects the window)."""
+        now = _now(now)
+        if hand_present:
+            self._last_hand = now
+        elif self.is_open and now - self._last_hand > self.auto_close_s:
+            self.close(runner)
+            return "alt-tab: closed (hand left)"
+        return None
 
 
-def build_modes(cfg: dict) -> list[Mode]:
-    """Create the enabled modes from the "modes" section of config.json."""
-    out: list[Mode] = []
-    s = cfg.get("scroll", {})
-    if s.get("enabled", True):
-        out.append(ScrollMode(s.get("gesture", "peace"), s.get("sensitivity", 40.0), s.get("invert", False)))
-    z = cfg.get("zoom", {})
-    if z.get("enabled", True):
-        out.append(ZoomMode(z.get("gesture", "gun"), z.get("step", 0.15)))
-    a = cfg.get("alt_tab", {})
-    if a.get("enabled", True):
-        out.append(AltTabMode(a.get("gesture", "three"), a.get("step", 0.07)))
-    return out
+class FistThenOpen:
+    """Fires when a fist is followed quickly by an open hand."""
+
+    def __init__(self, min_fist_frames=3, min_open_frames=3, max_gap_s=1.0):
+        self.min_fist_frames = min_fist_frames
+        self.min_open_frames = min_open_frames
+        self.max_gap_s = max_gap_s
+        self._fist_run = 0
+        self._open_run = 0
+        self._fist_seen_at: float | None = None
+
+    def update(self, gesture, now=None) -> bool:
+        now = _now(now)
+        if gesture == "fist":
+            self._fist_run += 1
+            if self._fist_run >= self.min_fist_frames:
+                self._fist_seen_at = now
+        else:
+            self._fist_run = 0
+        self._open_run = self._open_run + 1 if gesture == "open_palm" else 0
+        if (
+            self._open_run == self.min_open_frames
+            and self._fist_seen_at is not None
+            and now - self._fist_seen_at <= self.max_gap_s
+        ):
+            self._fist_seen_at = None
+            return True
+        return False

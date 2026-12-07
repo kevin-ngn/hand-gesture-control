@@ -4,19 +4,36 @@
   "cooldown_seconds": 1.0,
   "pinch_threshold": 0.3,
 
-  "modes": {
-    "hold_frames": 5,
-    "release_frames": 6,
-    "scroll":  {"enabled": true, "gesture": "peace", "sensitivity": 40, "invert": false},
-    "zoom":    {"enabled": true, "gesture": "gun",   "step": 0.15},
-    "alt_tab": {"enabled": true, "gesture": "three", "step": 0.07}
+  "two_finger_swipe": {
+    "enabled": true,
+    "gesture": "peace",
+    "min_distance": 0.15,
+    "window_seconds": 0.35,
+    "scroll_notches": 6,
+    "natural_scrolling": true
   },
 
-  "swipe": {
+  "palm_swipe": {
     "enabled": true,
-    "while_gestures": ["open_palm", "four"],
+    "gestures": ["open_palm", "four"],
     "min_distance": 0.25,
     "window_seconds": 0.4
+  },
+
+  "alt_tab": {
+    "enabled": true,
+    "toggle_gesture": "three",
+    "auto_close_seconds": 3
+  },
+
+  "two_hand_zoom": {
+    "enabled": true,
+    "step": 0.08
+  },
+
+  "fist_then_open": {
+    "enabled": true,
+    "max_gap_seconds": 1.0
   },
 
   "mouse_control": {
@@ -28,19 +45,26 @@
   },
 
   "actions": {
-    "fist":        {"type": "key", "key": "playpause"},
-    "thumbs_up":   {"type": "key", "key": "volumeup"},
-    "thumbs_down": {"type": "key", "key": "volumedown"},
-    "rock":        {"type": "key", "key": "volumemute"},
-    "open_palm":   {"type": "none"},
-    "four":        {"type": "none"},
-    "point":       {"type": "none"},
-    "call_me":     {"type": "none"},
-    "pinch":       {"type": "none"},
+    "fist_then_open":   {"type": "key", "key": "volumemute"},
+    "rock":             {"type": "key", "key": "playpause"},
+    "thumbs_up":        {"type": "key", "key": "volumeup"},
+    "thumbs_down":      {"type": "key", "key": "volumedown"},
 
-    "swipe_left":  {"type": "key", "key": "left"},
-    "swipe_right": {"type": "key", "key": "right"},
-    "swipe_up":    {"type": "hotkey", "keys": ["win", "tab"]},
-    "swipe_down":  {"type": "hotkey", "keys": ["win", "d"]}
+    "two_finger_left":  {"type": "none"},
+    "two_finger_right": {"type": "none"},
+
+    "swipe_left":       {"type": "key", "key": "left"},
+    "swipe_right":      {"type": "key", "key": "right"},
+    "swipe_up":         {"type": "hotkey", "keys": ["win", "tab"]},
+    "swipe_down":       {"type": "hotkey", "keys": ["win", "d"]},
+
+    "fist":             {"type": "none"},
+    "open_palm":        {"type": "none"},
+    "peace":            {"type": "none"},
+    "four":             {"type": "none"},
+    "point":            {"type": "none"},
+    "gun":              {"type": "none"},
+    "call_me":          {"type": "none"},
+    "pinch":            {"type": "none"}
   }
 }

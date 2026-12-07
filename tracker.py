@@ -1,4 +1,4 @@
-"""Hand gesture control: tracks your hand with the webcam and turns gestures into commands.
+"""Hand gesture control: tracks your hands with the webcam and turns gestures into commands.
 
 Usage:
     python tracker.py                 # run with config.json
@@ -21,14 +21,22 @@ import cv2
 import mediapipe as mp
 
 from actions import ActionRunner
-from controls import ModeManager, build_modes
-from gestures import INDEX_TIP, WRIST, GestureStabilizer, SwipeDetector, classify
+from controls import (
+    AltTabToggle,
+    FistThenOpen,
+    SmoothScroller,
+    SwipeTracker,
+    TwoHandZoom,
+    knuckles,
+    wrist,
+)
+from gestures import INDEX_TIP, GestureStabilizer, classify, hand_size
 from hand_model import create_landmarker
 from hand_viewer import draw_hand, label
 
 HERE = Path(__file__).resolve().parent
 
-MODE_COLOURS = {"scroll": (60, 200, 60), "zoom": (0, 200, 255), "alt_tab": (230, 140, 30)}
+GREEN, ORANGE, BLUE = (60, 200, 60), (0, 160, 255), (230, 140, 30)
 
 
 def load_config(path: Path) -> dict:
@@ -64,7 +72,7 @@ class MouseController:
         self._pos = None
 
 
-def draw_hud(frame, gesture, mode, commands_on, log, fps, dry_run):
+def draw_hud(frame, gesture, banner, commands_on, log, fps, dry_run):
     h, w = frame.shape[:2]
     overlay = frame.copy()
     cv2.rectangle(overlay, (0, 0), (w, 44), (20, 20, 20), -1)
@@ -78,10 +86,10 @@ def draw_hud(frame, gesture, mode, commands_on, log, fps, dry_run):
     label(frame, f"gesture: {gesture or '-'}", (max(int(w * 0.42), state_w + 40), 29), 0.65)
     label(frame, f"{fps:.0f} fps", (w - 85, 29), 0.55, (200, 200, 200))
 
-    if mode is not None:
-        colour = MODE_COLOURS.get(mode.name, (255, 255, 255))
+    if banner is not None:
+        text, colour = banner
         cv2.rectangle(frame, (0, 44), (w, 84), colour, -1)
-        label(frame, mode.status, (12, 72), 0.75, (255, 255, 255), 2)
+        label(frame, text, (12, 72), 0.75, (255, 255, 255), 2)
         cv2.rectangle(frame, (0, 0), (w - 1, h - 1), colour, 6)
 
     for n, line in enumerate(reversed(log[-4:])):
@@ -100,13 +108,13 @@ def main() -> int:
     cfg = load_config(args.config)
     actions_cfg: dict = cfg.get("actions", {})
     mouse_cfg = cfg.get("mouse_control", {})
-    swipe_cfg = cfg.get("swipe", {})
-    modes_cfg = cfg.get("modes", {})
+    tf_cfg = cfg.get("two_finger_swipe", {})
+    palm_cfg = cfg.get("palm_swipe", {})
+    alt_cfg = cfg.get("alt_tab", {})
+    zoom_cfg = cfg.get("two_hand_zoom", {})
+    fo_cfg = cfg.get("fist_then_open", {})
 
     runner = ActionRunner(dry_run=args.dry_run)
-    modes = ModeManager(
-        build_modes(modes_cfg), modes_cfg.get("hold_frames", 5), modes_cfg.get("release_frames", 6)
-    )
 
     mouse = None
     if (args.mouse or mouse_cfg.get("enabled", False)) and not args.dry_run:
@@ -115,13 +123,26 @@ def main() -> int:
     click_gesture = mouse_cfg.get("click_gesture", "pinch")
 
     stabilizer = GestureStabilizer(cfg.get("hold_frames", 6), cfg.get("cooldown_seconds", 1.0))
-    swipe = (
-        SwipeDetector(swipe_cfg.get("min_distance", 0.25), swipe_cfg.get("window_seconds", 0.4))
-        if swipe_cfg.get("enabled", True)
-        else None
-    )
-    swipe_gestures = set(swipe_cfg.get("while_gestures", ["open_palm", "four"]))
     pinch_threshold = cfg.get("pinch_threshold", 0.3)
+
+    two_finger = (
+        SwipeTracker([tf_cfg.get("gesture", "peace")], knuckles,
+                     tf_cfg.get("min_distance", 0.15), tf_cfg.get("window_seconds", 0.35))
+        if tf_cfg.get("enabled", True) else None
+    )
+    scroll_notches = float(tf_cfg.get("scroll_notches", 6))
+    natural = tf_cfg.get("natural_scrolling", True)
+    scroller = SmoothScroller()
+
+    palm = (
+        SwipeTracker(palm_cfg.get("gestures", ["open_palm", "four"]), wrist,
+                     palm_cfg.get("min_distance", 0.25), palm_cfg.get("window_seconds", 0.4))
+        if palm_cfg.get("enabled", True) else None
+    )
+    alt_tab = AltTabToggle(alt_cfg.get("auto_close_seconds", 3)) if alt_cfg.get("enabled", True) else None
+    alt_gesture = alt_cfg.get("toggle_gesture", "three")
+    zoom = TwoHandZoom(zoom_cfg.get("step", 0.08), pinch_threshold) if zoom_cfg.get("enabled", True) else None
+    fist_open = FistThenOpen(max_gap_s=fo_cfg.get("max_gap_seconds", 1.0)) if fo_cfg.get("enabled", True) else None
 
     cam_index = args.camera if args.camera is not None else cfg.get("camera_index", 0)
     cap = cv2.VideoCapture(cam_index)
@@ -131,9 +152,10 @@ def main() -> int:
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 
-    landmarker = create_landmarker(num_hands=1)
+    landmarker = create_landmarker(num_hands=2)
     commands_on, show_numbers = True, False
     log: list[str] = []
+    flash: tuple[str, tuple, float] | None = None  # short-lived banner, e.g. after a scroll
     start = time.monotonic()
     last_ts, prev_t, fps = -1, start, 0.0
     print("Running. Press c to pause commands, q or Esc to quit.")
@@ -142,6 +164,14 @@ def main() -> int:
         log.append(text)
         del log[:-20]
 
+    def release_everything() -> None:
+        if alt_tab:
+            try:
+                alt_tab.close(runner)
+            except Exception:
+                pass
+        runner.release_all()  # never leave Alt held down
+
     try:
         while True:
             ok, frame = cap.read()
@@ -149,35 +179,66 @@ def main() -> int:
                 print("Camera frame grab failed.", file=sys.stderr)
                 break
             frame = cv2.flip(frame, 1)  # mirror, so moving right looks like right
+            fh, fw = frame.shape[:2]
             ts = max(int((time.monotonic() - start) * 1000), last_ts + 1)
             last_ts = ts
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             result = landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
 
-            lms = result.hand_landmarks[0] if result.hand_landmarks else None
+            hands = list(result.hand_landmarks)
+            # One-hand gestures use the biggest (closest) hand in view.
+            lms = max(hands, key=hand_size) if hands else None
             gesture = classify(lms, pinch_threshold) if lms else None
             now = time.monotonic()
 
             if commands_on:
-                # 1. Continuous modes (scroll / zoom / alt-tab) take priority.
-                consumed, event = modes.update(lms, gesture, runner)
-                kind, name = event.split(":") if event else (None, None)
-                if event:
-                    add_log(f"{name} {'started' if kind == 'start' else 'ended'}")
+                zooming = False
+                if zoom:
+                    zooming, ev = zoom.update(hands, runner, aspect=fw / fh)
+                    if ev:
+                        add_log(f"zoom {'started' if ev == 'start' else 'ended'}")
+                        if ev == "stop":
+                            stabilizer.block_until_change(gesture)
 
-                if consumed:
-                    if kind == "stop":
-                        # Don't let the hand pose you leave the mode with fire something.
-                        stabilizer.mark_fired(now)
-                        stabilizer.block_until_change(gesture)
-                        if swipe:
-                            swipe.reset()
-                    else:
-                        stabilizer.update(None, now)
-                    if mouse:
-                        mouse.reset()
+                if zooming:
+                    stabilizer.update(None, now)
+                    for t in (two_finger, palm):
+                        if t:
+                            t.reset()
                 else:
-                    # 2. Mouse: pointing moves the cursor, pinch clicks.
+                    if alt_tab:
+                        msg = alt_tab.update(lms is not None, runner, now)
+                        if msg:
+                            add_log(msg)
+
+                    # Fist, then open hand (default: mute).
+                    if fist_open and fist_open.update(gesture, now):
+                        add_log(runner.run("fist_then_open", actions_cfg.get("fist_then_open")))
+
+                    # Two-finger swipes: up/down scroll; left/right move in Alt-Tab.
+                    s = two_finger.update(lms, gesture, now) if two_finger else None
+                    if s in ("swipe_up", "swipe_down"):
+                        up = s == "swipe_up"
+                        direction = (-1 if up else 1) if natural else (1 if up else -1)
+                        scroller.add(direction * scroll_notches)
+                        flash = (f"SCROLL {'UP' if direction > 0 else 'DOWN'}", GREEN, now + 0.6)
+                    elif s in ("swipe_left", "swipe_right"):
+                        step = 1 if s == "swipe_right" else -1
+                        if alt_tab and alt_tab.is_open:
+                            alt_tab.move(step, runner)
+                        else:
+                            name = "two_finger_right" if step > 0 else "two_finger_left"
+                            add_log(runner.run(name, actions_cfg.get(name)))
+
+                    # Open-palm swipes (also move through Alt-Tab while it's open).
+                    s = palm.update(lms, gesture, now) if palm else None
+                    if s:
+                        if alt_tab and alt_tab.is_open and s in ("swipe_left", "swipe_right"):
+                            alt_tab.move(1 if s == "swipe_right" else -1, runner)
+                        else:
+                            add_log(runner.run(s, actions_cfg.get(s)))
+
+                    # Mouse: pointing moves the cursor, pinch clicks.
                     mouse_active = mouse is not None and gesture in (move_gesture, click_gesture)
                     if mouse is not None:
                         if gesture == move_gesture:
@@ -185,28 +246,20 @@ def main() -> int:
                         elif gesture != click_gesture:
                             mouse.reset()
 
-                    # 3. Swipes with an open hand.
-                    fired = None
-                    if swipe is not None:
-                        if lms and gesture in swipe_gestures:
-                            s = swipe.update(lms[WRIST].x, lms[WRIST].y, now)
-                            if s and not stabilizer.in_cooldown(now):
-                                fired = s
-                                stabilizer.mark_fired(now)
-                        else:
-                            swipe.reset()
-
-                    # 4. One-shot gestures (held briefly), e.g. fist = play/pause.
+                    # One-shot gestures held briefly.
                     stable = stabilizer.update(gesture, now)
-                    if fired is None and stable is not None and stable not in modes.entry_gestures:
-                        if mouse_active and stable == click_gesture:
+                    if stable is not None:
+                        if alt_tab and stable == alt_gesture:
+                            add_log(alt_tab.toggle(runner, now))
+                        elif mouse_active and stable == click_gesture:
                             runner.run(stable, {"type": "click", "button": "left"})
                             add_log(f"{stable}: click")
                         elif not (mouse_active and stable == move_gesture):
-                            fired = stable
+                            action = actions_cfg.get(stable)
+                            if action and action.get("type") not in (None, "none"):
+                                add_log(runner.run(stable, action))
 
-                    if fired:
-                        add_log(runner.run(fired, actions_cfg.get(fired)))
+                scroller.update(runner)
 
             dt = now - prev_t
             prev_t = now
@@ -214,28 +267,31 @@ def main() -> int:
                 fps = fps * 0.9 + (1 / dt) * 0.1
 
             if not args.no_preview:
-                if lms:
-                    draw_hand(frame, lms, show_numbers)
-                draw_hud(frame, gesture, modes.active, commands_on, log, fps, args.dry_run)
+                for hand in hands:
+                    draw_hand(frame, hand, show_numbers)
+                banner = None
+                if zoom and zoom.active:
+                    banner = (f"ZOOM {zoom.level:+d}   pull apart = in, together = out", ORANGE)
+                elif alt_tab and alt_tab.is_open:
+                    banner = (f"ALT-TAB  window {alt_tab.position}   swipe left/right, 3 fingers to switch", BLUE)
+                elif flash and now < flash[2]:
+                    banner = (flash[0], flash[1])
+                draw_hud(frame, gesture, banner, commands_on, log, fps, args.dry_run)
                 cv2.imshow("Hand Gesture Control", frame)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
                     break
                 if key == ord("c"):
                     commands_on = not commands_on
-                    modes.stop(runner)
-                    runner.release_all()
+                    release_everything()
+                    scroller.pending = 0
                     add_log("commands " + ("on" if commands_on else "off"))
                 elif key == ord("n"):
                     show_numbers = not show_numbers
     except KeyboardInterrupt:
         pass
     finally:
-        try:
-            modes.stop(runner)
-        except Exception:
-            pass
-        runner.release_all()  # never leave Alt held down
+        release_everything()
         cap.release()
         landmarker.close()
         cv2.destroyAllWindows()

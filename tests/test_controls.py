@@ -1,11 +1,17 @@
-"""Tests scroll / zoom / alt-tab modes by feeding synthetic hand movement."""
+"""Tests swipes, two-hand zoom, Alt-Tab toggle, smooth scroll and fist->open."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from controls import AltTabMode, ModeManager, ScrollMode, ZoomMode  # noqa: E402
-from gestures import classify  # noqa: E402
+from controls import (  # noqa: E402
+    AltTabToggle,
+    FistThenOpen,
+    SmoothScroller,
+    SwipeTracker,
+    TwoHandZoom,
+    knuckles,
+)
 from test_gestures import CASES, transform  # noqa: E402
 
 
@@ -41,83 +47,118 @@ class P:  # landmark-like point
         self.x, self.y, self.z = x, y, 0.0
 
 
-def pts(name, at=(0.5, 0.7)):
-    return [P(x, y) for x, y in transform(CASES[name], scale=1.5, at=at)]
+def pts(name, at=(0.5, 0.7), scale=1.0):
+    return [P(x, y) for x, y in transform(CASES[name], scale=scale, at=at)]
 
 
-def manager():
-    return ModeManager([ScrollMode(), ZoomMode(), AltTabMode()], hold_frames=3, release_frames=3)
+FPS = 30
 
 
-def feed(m, r, frames):
-    events = []
-    for lms in frames:
-        g = classify(lms) if lms else None
-        _, ev = m.update(lms, g, r)
-        if ev:
-            events.append(ev)
-    return events
+def test_two_finger_swipe_up_then_return_is_ignored():
+    t = SwipeTracker(["peace"], knuckles, min_distance=0.15, window_s=0.35)
+    out = []
+    frame = 0
+    for y in [0.7] * 3 + [0.7 - k * 0.03 for k in range(1, 9)]:  # fast flick up
+        out.append(t.update(pts("peace", (0.5, y)), "peace", frame / FPS))
+        frame += 1
+    for y in [0.46 + k * 0.03 for k in range(1, 9)]:  # bring the hand back down
+        out.append(t.update(pts("peace", (0.5, y)), "peace", frame / FPS))
+        frame += 1
+    fired = [s for s in out if s]
+    assert fired == ["swipe_up"], fired
 
 
-def test_scroll_follows_hand():
-    m, r = manager(), FakeRunner()
-    ys = [0.7] * 4 + [0.7 - k * 0.02 for k in range(1, 11)] + [0.5] * 4  # hand moves up 0.2
-    ev = feed(m, r, [pts("peace", (0.5, y)) for y in ys])
-    assert ev == ["start:scroll"]
-    assert 5 < r.scrolled <= 8.5, r.scrolled  # ~0.2 * 40 notches, upward
-    ev = feed(m, r, [pts("open_palm")] * 3)
-    assert ev == ["stop:scroll"] and m.active is None
+def test_swipe_survives_brief_misclassification():
+    t = SwipeTracker(["peace"], knuckles, min_distance=0.15, window_s=0.35)
+    out = []
+    for k in range(10):
+        g = "three" if k == 4 else "peace"  # one blurry frame mid-swipe
+        out.append(t.update(pts("peace", (0.4 + k * 0.03, 0.7)), g, k / FPS))
+    assert "swipe_right" in out
 
 
-def test_scroll_ignores_still_hand():
-    m, r = manager(), FakeRunner()
-    feed(m, r, [pts("peace")] * 30)
-    assert r.scrolled == 0
+def test_slow_drift_is_not_a_swipe():
+    t = SwipeTracker(["peace"], knuckles, min_distance=0.15, window_s=0.35)
+    out = [t.update(pts("peace", (0.5, 0.7 - k * 0.003)), "peace", k / FPS) for k in range(60)]
+    assert not any(out)
 
 
-def test_zoom_in_and_out():
-    m, r = manager(), FakeRunner()
-    base = pts("gun")
-    feed(m, r, [base] * 4)
-    assert m.active and m.active.name == "zoom"
-    idx_tip = base[8]
+def test_smooth_scroller_delivers_everything():
+    s, r = SmoothScroller(), FakeRunner()
+    s.add(-6)
+    for _ in range(30):
+        s.update(r)
+    assert abs(r.scrolled + 6) < 0.06 and s.pending == 0
 
-    def with_thumb(frac):  # move thumb tip toward the index tip (frac=1 -> touching)
-        p = list(base)
-        t = base[4]
-        p[4] = P(t.x + (idx_tip.x - t.x) * frac, t.y + (idx_tip.y - t.y) * frac)
-        return p
 
-    feed(m, r, [with_thumb(f / 10) for f in range(0, 9)] + [with_thumb(0.8)] * 6)
-    outs = [n for kind, n in r.events if kind == "zoom"]
-    assert outs and all(n == -1 for n in outs), r.events
-    r.events.clear()
-    feed(m, r, [with_thumb(0.8 - f / 10) for f in range(0, 9)] + [with_thumb(0.0)] * 6)
+def pinching_hand(at):
+    lms = pts("pinch", at)
+    return lms
+
+
+def test_two_hand_zoom():
+    z, r = TwoHandZoom(step=0.08, hold_frames=3), FakeRunner()
+    for _ in range(3):
+        active, ev = z.update([pinching_hand((0.4, 0.6)), pinching_hand((0.6, 0.6))], r)
+    assert active and ev == "start"
+    # pull the hands apart
+    for k in range(1, 11):
+        z.update([pinching_hand((0.4 - k * 0.02, 0.6)), pinching_hand((0.6 + k * 0.02, 0.6))], r)
+    for _ in range(5):
+        z.update([pinching_hand((0.2, 0.6)), pinching_hand((0.8, 0.6))], r)
     ins = [n for kind, n in r.events if kind == "zoom"]
-    assert ins and all(n == 1 for n in ins), r.events
+    assert len(ins) >= 6 and all(n == 1 for n in ins), r.events
+    r.events.clear()
+    # push them back together
+    for k in range(1, 11):
+        z.update([pinching_hand((0.2 + k * 0.02, 0.6)), pinching_hand((0.8 - k * 0.02, 0.6))], r)
+    outs = [n for kind, n in r.events if kind == "zoom"]
+    assert outs and all(n == -1 for n in outs)
+    # let go with one hand -> zoom ends
+    evs = [z.update([pinching_hand((0.4, 0.6)), pts("open_palm", (0.6, 0.6))], r)[1] for _ in range(4)]
+    assert evs[-1] == "stop" and not z.active
 
 
-def test_alt_tab_holds_alt_and_releases():
-    m, r = manager(), FakeRunner()
-    xs = [0.5] * 4 + [0.5 + k * 0.02 for k in range(1, 9)] + [0.66] * 4  # move right 0.16
-    feed(m, r, [pts("three", (x, 0.7)) for x in xs])
-    assert r.events[:2] == [("down", "alt"), ("press", "tab")]
-    assert r.events.count(("press", "tab")) == 3  # opening tab + 2 steps of 0.07
+def test_one_hand_pinch_does_not_zoom():
+    z, r = TwoHandZoom(), FakeRunner()
+    for _ in range(10):
+        active, _ = z.update([pinching_hand((0.5, 0.6))], r)
+    assert not active and not r.events
+
+
+def test_alt_tab_toggle():
+    a, r = AltTabToggle(auto_close_s=3), FakeRunner()
+    a.toggle(r, now=0)
+    assert r.events == [("down", "alt"), ("press", "tab")] and "alt" in r.held
+    a.move(1, r)
+    a.move(-1, r)
+    assert r.events[2:] == [("press", "tab"), ("hotkey", "shift", "tab")]
+    a.toggle(r, now=1)
+    assert "alt" not in r.held and not a.is_open
+
+
+def test_alt_tab_released_when_hand_leaves():
+    a, r = AltTabToggle(auto_close_s=3), FakeRunner()
+    a.toggle(r, now=0)
+    a.update(False, r, now=1)
     assert "alt" in r.held
-    ev = feed(m, r, [pts("open_palm")] * 3)
-    assert ev == ["stop:alt_tab"] and "alt" not in r.held
+    assert a.update(False, r, now=3.5) is not None and "alt" not in r.held
 
 
-def test_hand_lost_releases_alt():
-    m, r = manager(), FakeRunner()
-    feed(m, r, [pts("three")] * 4 + [None] * 3)
-    assert "alt" not in r.held and m.active is None
-
-
-def test_brief_glitch_does_not_end_mode():
-    m, r = manager(), FakeRunner()
-    feed(m, r, [pts("three")] * 4 + [pts("open_palm")] * 2 + [pts("three")] * 2)
-    assert m.active is not None and "alt" in r.held
+def test_fist_then_open():
+    f = FistThenOpen()
+    seq = ["fist"] * 5 + ["four", "open_palm", "open_palm", "open_palm", "open_palm"]
+    assert [f.update(g, k / FPS) for k, g in enumerate(seq)].count(True) == 1
+    # open hand on its own does nothing
+    f2 = FistThenOpen()
+    assert not any(f2.update("open_palm", k / FPS) for k in range(20))
+    # too slow between fist and open hand: nothing
+    f3 = FistThenOpen()
+    for k in range(5):
+        f3.update("fist", k / FPS)
+    for k in range(40):
+        f3.update(None, 0.2 + k / FPS)
+    assert not any(f3.update("open_palm", 2 + k / FPS) for k in range(5))
 
 
 if __name__ == "__main__":

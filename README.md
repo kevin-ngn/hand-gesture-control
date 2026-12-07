@@ -39,26 +39,26 @@ In the window: `c` turns commands on/off (handy when you need your hands for som
 else), `n` shows landmark numbers, `q` quits. The top bar shows the current gesture, and a
 colored banner appears while a scroll, zoom or Alt-Tab mode is active.
 
-### Continuous controls (follow your hand)
+### Gestures
 
-| Command | Gesture | How |
-|---|---|---|
-| **Scroll** | ✌️ index + middle up | Hold it briefly, then move your hand up or down and the page follows like a trackpad. Change the gesture to stop. |
-| **Zoom** | 🤏 "L": thumb + index out | Spread thumb and index apart to zoom in, bring them together to zoom out (Ctrl + wheel, works in browsers, Office, Explorer, Photos). |
-| **Alt-Tab** | 3 fingers (index, middle, ring) | Opens the window switcher. Move your hand right or left to pick a window, then **open your hand** to switch to it. |
-
-### Quick gestures
-
-| Gesture | Default command |
+| Command | Gesture |
 |---|---|
-| Open palm, quick swipe left / right | ← / → arrow keys (slides, photos, video seeking) |
-| Open palm, swipe up | Task View (Win+Tab) |
-| Open palm, swipe down | Show desktop (Win+D) |
-| ✊ fist (hold) | play / pause |
-| 👍 / 👎 | volume up / down |
-| 🤘 index + pinky | mute |
+| **Scroll** | ✌️ index + middle finger, quick **flick up or down**. Works like a touchpad: flick up to move down the page. Set `natural_scrolling: false` to reverse it. |
+| **Alt-Tab** | Show **3 fingers** to open the window switcher (Alt stays held). **Flick ✌️ left/right** to move between windows. Show **3 fingers again** to switch. |
+| **Zoom** | **Both hands**: pinch thumb + index on each hand, then **pull your hands apart** to zoom in or **push them together** to zoom out. Let go of either pinch to stop. (Ctrl + wheel: browsers, Office, Explorer, Photos.) |
+| **Mute** | Make a **fist, then open your hand**, within a second. Toggles mute. |
+| Play / pause | 🤘 index + pinky (hold) |
+| Volume up / down | 👍 / 👎 (hold) |
+| Open palm swipe left / right | ← / → arrow keys (slides, photos, video) |
+| Open palm swipe up / down | Task View (Win+Tab) / show desktop (Win+D) |
 
-One-shot gestures fire once per hold; to repeat, drop the gesture and make it again.
+Swipes need to be quick flicks. Bringing your hand back afterwards is ignored, so it won't
+scroll back. Hold gestures fire once per hold; to repeat, drop the gesture and make it again.
+
+Notes:
+- Scroll and zoom go to the window **under the mouse pointer**; arrow keys go to the **active**
+  window (click it once first). Volume, mute, play/pause, Alt-Tab and Task View work anywhere.
+- If Alt-Tab is open and your hand leaves the camera for 3 seconds, it lets go of Alt automatically.
 
 ### Mouse mode (optional)
 
@@ -67,36 +67,36 @@ and index to click.
 
 ## Customizing (`config.json`)
 
-**Continuous modes** (`"modes"`):
-- `scroll.sensitivity`: notches per full camera height of movement (default 40). Set `invert: true` for "natural" direction.
-- `zoom.step`: how far your fingers must move per zoom step (smaller means more sensitive).
-- `alt_tab.step`: how far your hand moves per window (fraction of frame width).
-- Each mode has `enabled` and `gesture` (any gesture name from the list below).
+- `two_finger_swipe.scroll_notches`: how far one flick scrolls (default 6 wheel notches).
+- `two_finger_swipe.min_distance`: how far a flick must travel (fraction of the frame); lower means more sensitive.
+- `two_finger_swipe.natural_scrolling`: `true` = touchpad style, `false` = flick up scrolls up.
+- `two_hand_zoom.step`: how far your hands move per zoom step (smaller means faster zoom).
+- `alt_tab.toggle_gesture` / `auto_close_seconds`.
+- `fist_then_open.max_gap_seconds`: time allowed between the fist and the open hand.
 
-**Quick gestures** (`"actions"`): map any gesture or swipe to a command:
+**Commands** (`"actions"`): map any gesture to a command. Besides the gesture names, you can
+map `fist_then_open`, `swipe_left/right/up/down` (open palm) and `two_finger_left/right`
+(✌️ flicks when Alt-Tab is closed). For example:
 
 ```json
-"swipe_left":  {"type": "hotkey",  "keys": ["alt", "left"]},
-"swipe_right": {"type": "hotkey",  "keys": ["alt", "right"]},
-"call_me":     {"type": "command", "command": "start chrome"},
-"four":        {"type": "key",     "key": "f5"},
-"rock":        {"type": "type",    "text": "On my way!"}
+"two_finger_left":  {"type": "hotkey",  "keys": ["alt", "left"]},
+"two_finger_right": {"type": "hotkey",  "keys": ["alt", "right"]},
+"call_me":          {"type": "command", "command": "start chrome"},
+"four":             {"type": "key",     "key": "f5"}
 ```
 
 (Alt+Left / Alt+Right are browser back / forward; `ctrl+tab` switches browser tabs.)
 
 Gesture names: `open_palm`, `fist`, `point`, `gun`, `peace`, `three`, `four`, `thumbs_up`,
-`thumbs_down`, `rock`, `call_me`, `pinch`, `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down`.
+`thumbs_down`, `rock`, `call_me`, `pinch`.
 Action types: `key`, `hotkey`, `type`, `scroll`, `click`, `command`, `print`, `none`.
-Key names follow pyautogui (`volumeup`, `playpause`, `left`, `win`, `ctrl`, `f5`, letters...).
+Key names follow pyautogui (`volumeup`, `volumemute`, `playpause`, `left`, `win`, `ctrl`, `f5`, letters...).
 
-Tuning:
-- `hold_frames`: raise it if gestures trigger by accident, lower it to react faster.
-- `cooldown_seconds`: minimum time between quick commands.
-- `swipe.min_distance`: how far (fraction of frame width) a swipe must travel.
+Tuning: `hold_frames` (raise it if hold gestures trigger by accident), `cooldown_seconds`
+(minimum time between hold commands).
 
-Safety: Alt is always released when a mode ends, your hand leaves the frame, you press `c`,
-or the app closes. pyautogui's fail-safe is on: slamming the real mouse into a screen corner aborts.
+Safety: Alt is always released when Alt-Tab closes, you press `c`, or the app quits.
+pyautogui's fail-safe is on: slamming the real mouse into a screen corner aborts.
 
 ## OS notes
 - **macOS**: give your terminal Camera *and* Accessibility permission (System Settings → Privacy & Security) or key presses won't go through.
@@ -113,7 +113,7 @@ python tests/test_controls.py
 ## Files
 - `hand_viewer.py`: tracking-only viewer (start here)
 - `tracker.py`: gesture control app (commands, HUD, mouse control)
-- `controls.py`: continuous scroll / zoom / Alt-Tab modes
+- `controls.py`: swipes, two-hand zoom, Alt-Tab toggle, smooth scrolling, fist→open
 - `hand_model.py`: downloads and loads the hand model
 - `gestures.py`: gesture classification from landmarks, swipe detection, debouncing
 - `actions.py`: sends keys / scroll / clicks and runs configured actions

@@ -67,19 +67,20 @@ def wrist(lms) -> tuple[float, float]:
 class SwipeTracker:
     """Detects swipes while the hand holds one of `gestures`.
 
-    Built to survive fast flicks, where the webcam image blurs:
-    - Once the pose is seen, keeps following the hand for `grace_s` seconds even if
-      the pose is misread or the hand briefly vanishes. If the hand reappears further
-      along, that still counts as a swipe.
-    - Ignores the "return stroke": after a swipe, the opposite direction is blocked
-      for a moment so bringing your hand back doesn't trigger the reverse command.
+    - Distances are in **hand lengths** (wrist to middle knuckle), with the image's
+      aspect ratio corrected, so left/right needs the same movement as up/down and it
+      doesn't matter how close you sit to the camera.
+    - Built to survive fast flicks: once the pose is seen, keeps following the hand for
+      `grace_s` seconds even if the pose is misread or the hand briefly vanishes.
+    - Ignores the "return stroke": after a swipe, the opposite direction is blocked for
+      a moment so bringing your hand back doesn't trigger the reverse command.
     """
 
     def __init__(
         self,
         gestures,
         point_fn=two_fingertips,
-        min_distance=0.12,
+        min_hand_lengths=0.6,
         window_s=0.6,
         grace_s=0.35,
         repeat_gap_s=0.3,
@@ -87,13 +88,23 @@ class SwipeTracker:
     ):
         self.gestures = set(gestures)
         self.point_fn = point_fn
-        self.detector = SwipeDetector(min_distance, window_s, min_points=2)
+        self.min_hand_lengths = min_hand_lengths
+        self.detector = SwipeDetector(min_hand_lengths, window_s, min_points=2)
         self.grace_s = grace_s
         self.repeat_gap_s = repeat_gap_s
         self.opposite_gap_s = opposite_gap_s
         self._armed_until = -1.0
         self._suppressed_until = -1.0
         self._last: tuple[str, float] | None = None
+        self._hand = _Smooth(0.7)
+
+    @property
+    def armed(self) -> bool:
+        return bool(self.detector.history)
+
+    @property
+    def progress(self) -> dict[str, float]:
+        return self.detector.progress
 
     def reset(self) -> None:
         self.detector.reset()
@@ -104,7 +115,7 @@ class SwipeTracker:
         self._suppressed_until = _now(now) + seconds
         self.reset()
 
-    def update(self, lms, gesture, now=None) -> str | None:
+    def update(self, lms, gesture, now=None, aspect: float = 1.0) -> str | None:
         now = _now(now)
         if now < self._suppressed_until:
             return None
@@ -116,8 +127,14 @@ class SwipeTracker:
         if lms is None:
             return None  # hand blurred away: keep history, wait for it to come back
 
+        # Positions in aspect-corrected units (frame heights), so left/right and
+        # up/down are measured alike. The *threshold* scales with the hand's length;
+        # positions are never divided by it (that would turn size jitter into motion).
+        w, m = lms[0], lms[MIDDLE_MCP]
+        size = self._hand(max(math.hypot((w.x - m.x) * aspect, w.y - m.y), 1e-3))
+        self.detector.min_distance = self.min_hand_lengths * size
         x, y = self.point_fn(lms)
-        s = self.detector.update(x, y, now)
+        s = self.detector.update(x * aspect, y, now)
         if s is None:
             return None
         if self._last is not None:

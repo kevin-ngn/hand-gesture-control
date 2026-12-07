@@ -117,7 +117,7 @@ def main() -> int:
     ap.add_argument("--hands", type=int, default=2, help="max hands to track (1-4)")
     ap.add_argument("--width", type=int, default=1280)
     ap.add_argument("--height", type=int, default=720)
-    ap.add_argument("--fps", type=int, default=60, help="requested camera frame rate")
+    ap.add_argument("--fps", type=int, default=30, help="requested camera frame rate")
     ap.add_argument("--window-width", type=int, default=1280)
     args = ap.parse_args()
 

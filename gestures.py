@@ -144,16 +144,25 @@ def classify(lms: Sequence, pinch_threshold: float = 0.3) -> str | None:
 
 
 class SwipeDetector:
-    """Detects fast horizontal/vertical hand movement while a given gesture is held."""
+    """Detects fast horizontal/vertical movement.
 
-    def __init__(self, min_distance: float = 0.25, window_s: float = 0.4, min_points: int = 3):
+    Distance is measured from the far end of any wind-up: for a right swipe, from the
+    left-most point in the recent window, so a small backswing doesn't eat the swipe.
+    `progress` holds how far the current movement is toward a swipe (1.0 = fires).
+    """
+
+    def __init__(self, min_distance: float = 0.25, window_s: float = 0.4, min_points: int = 3,
+                 dominance: float = 1.3):
         self.min_distance = min_distance
         self.window_s = window_s
         self.min_points = min_points
+        self.dominance = dominance  # main axis must beat the other axis by this factor
         self.history: deque[tuple[float, float, float]] = deque()
+        self.progress: dict[str, float] = {}
 
     def reset(self) -> None:
         self.history.clear()
+        self.progress = {}
 
     def update(self, x: float, y: float, now: float | None = None) -> str | None:
         now = time.monotonic() if now is None else now
@@ -161,16 +170,30 @@ class SwipeDetector:
         while self.history and now - self.history[0][0] > self.window_s:
             self.history.popleft()
         if len(self.history) < self.min_points:
+            self.progress = {}
             return None
-        _, x0, y0 = self.history[0]
-        dx, dy = x - x0, y - y0
-        if abs(dx) >= self.min_distance and abs(dx) > abs(dy) * 1.5:
+
+        pts = list(self.history)
+        # Start of each candidate swipe = the extreme point opposite to its direction.
+        starts = {
+            "swipe_right": min(pts, key=lambda p: p[1]),
+            "swipe_left": max(pts, key=lambda p: p[1]),
+            "swipe_down": min(pts, key=lambda p: p[2]),
+            "swipe_up": max(pts, key=lambda p: p[2]),
+        }
+        best, best_amount = None, 0.0
+        self.progress = {}
+        for direction, (_, x0, y0) in starts.items():
+            dx, dy = x - x0, y - y0
+            horizontal = direction in ("swipe_right", "swipe_left")
+            main, other = (abs(dx), abs(dy)) if horizontal else (abs(dy), abs(dx))
+            amount = main / self.min_distance
+            self.progress[direction] = amount if main > other * self.dominance else 0.0
+            if amount >= 1.0 and main > other * self.dominance and amount > best_amount:
+                best, best_amount = direction, amount
+        if best:
             self.reset()
-            return "swipe_right" if dx > 0 else "swipe_left"
-        if abs(dy) >= self.min_distance and abs(dy) > abs(dx) * 1.5:
-            self.reset()
-            return "swipe_down" if dy > 0 else "swipe_up"
-        return None
+        return best
 
 
 class GestureStabilizer:

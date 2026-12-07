@@ -2,7 +2,7 @@
   "camera_index": 0,
   "camera_width": 1280,
   "camera_height": 720,
-  "camera_fps": 60,
+  "camera_fps": 30,
   "camera_mjpg": true,
   "detect_width": 640,
   "window_width": 1280,
@@ -13,7 +13,7 @@
   "two_finger_swipe": {
     "enabled": true,
     "gesture": "peace",
-    "min_distance": 0.12,
+    "min_hand_lengths": 0.6,
     "window_seconds": 0.6,
     "scroll_notches": 6,
     "natural_scrolling": true
@@ -22,7 +22,7 @@
   "palm_swipe": {
     "enabled": true,
     "gestures": ["open_palm", "four"],
-    "min_distance": 0.25,
+    "min_hand_lengths": 1.0,
     "window_seconds": 0.6
   },
 

@@ -73,6 +73,25 @@ class MouseController:
         self._pos = None
 
 
+def draw_swipe_meter(frame, progress: dict[str, float]) -> None:
+    """Cross-shaped meter: each arm fills toward the edge as a swipe builds up."""
+    h, w = frame.shape[:2]
+    cx, cy, arm = w - 110, h - 110, 80
+    dirs = {"swipe_right": (1, 0), "swipe_left": (-1, 0), "swipe_down": (0, 1), "swipe_up": (0, -1)}
+    overlay = frame.copy()
+    cv2.circle(overlay, (cx, cy), arm + 18, (20, 20, 20), -1)
+    cv2.addWeighted(overlay, 0.55, frame, 0.45, 0, frame)
+    for d, (ux, uy) in dirs.items():
+        end = (cx + ux * arm, cy + uy * arm)
+        cv2.line(frame, (cx, cy), end, (90, 90, 90), 10, cv2.LINE_AA)
+        p = min(progress.get(d, 0.0), 1.0)
+        if p > 0.02:
+            colour = (60, 220, 60) if p >= 1.0 else (0, 200, 255)
+            tip = (cx + int(ux * arm * p), cy + int(uy * arm * p))
+            cv2.line(frame, (cx, cy), tip, colour, 10, cv2.LINE_AA)
+    label(frame, "swipe", (cx - 26, cy + arm + 34), 0.5, (220, 220, 220))
+
+
 def draw_hud(frame, gesture, banner, commands_on, log, fps, cam_fps, dry_run):
     h, w = frame.shape[:2]
     overlay = frame.copy()
@@ -130,7 +149,7 @@ def main() -> int:
 
     two_finger = (
         SwipeTracker([tf_cfg.get("gesture", "peace")], two_fingertips,
-                     tf_cfg.get("min_distance", 0.12), tf_cfg.get("window_seconds", 0.6))
+                     tf_cfg.get("min_hand_lengths", 0.6), tf_cfg.get("window_seconds", 0.6))
         if tf_cfg.get("enabled", True) else None
     )
     scroll_notches = float(tf_cfg.get("scroll_notches", 6))
@@ -139,7 +158,7 @@ def main() -> int:
 
     palm = (
         SwipeTracker(palm_cfg.get("gestures", ["open_palm", "four"]), wrist,
-                     palm_cfg.get("min_distance", 0.25), palm_cfg.get("window_seconds", 0.6))
+                     palm_cfg.get("min_hand_lengths", 1.0), palm_cfg.get("window_seconds", 0.6))
         if palm_cfg.get("enabled", True) else None
     )
     alt_tab = AltTabToggle(alt_cfg.get("auto_close_seconds", 3)) if alt_cfg.get("enabled", True) else None
@@ -153,7 +172,7 @@ def main() -> int:
         cam_index,
         cfg.get("camera_width", 1280),
         cfg.get("camera_height", 720),
-        cfg.get("camera_fps", 60),
+        cfg.get("camera_fps", 30),
         cfg.get("camera_mjpg", True),
     )
     if not cap.isOpened():
@@ -234,7 +253,7 @@ def main() -> int:
                         add_log(runner.run("fist_then_open", actions_cfg.get("fist_then_open")))
 
                     # Two-finger swipes: up/down scroll; left/right move in Alt-Tab.
-                    s = two_finger.update(lms, gesture, now) if two_finger else None
+                    s = two_finger.update(lms, gesture, now, fw / fh) if two_finger else None
                     if s and palm:
                         palm.suppress(0.6, now)  # a blurred ✌️ can look like an open palm
                     if s in ("swipe_up", "swipe_down"):
@@ -253,7 +272,7 @@ def main() -> int:
                             add_log(runner.run(name, actions_cfg.get(name)))
 
                     # Open-palm swipes (also move through Alt-Tab while it's open).
-                    s = palm.update(lms, gesture, now) if palm else None
+                    s = palm.update(lms, gesture, now, fw / fh) if palm else None
                     if s and two_finger:
                         two_finger.suppress(0.6, now)
                     if s:
@@ -304,6 +323,11 @@ def main() -> int:
                 elif alt_tab and alt_tab.is_open:
                     banner = (f"ALT-TAB  window {alt_tab.position}   swipe left/right, 3 fingers to switch", BLUE)
                 draw_hud(frame, gesture, banner, commands_on, log, fps, cap.fps, args.dry_run)
+                if commands_on:
+                    for t in (two_finger, palm):
+                        if t is not None and t.armed:
+                            draw_swipe_meter(frame, t.progress)
+                            break
                 cv2.imshow(window_name, frame)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):

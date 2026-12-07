@@ -26,7 +26,7 @@ which fingers are up, the pinch distance and the recognized gesture, and fingert
 show how your fingers move. It runs no actions, so it's safe to just play with.
 
 Keys: `n` landmark numbers · `t` trails · `i` info panel · `m` mirror · `s` screenshot · `q` quit.
-Options: `--camera 1`, `--hands 1`, `--fps 30`, `--window-width 1600`.
+Options: `--camera 1`, `--hands 1`, `--fps 60`, `--window-width 1600`.
 
 ## Step 2: control your PC with gestures
 
@@ -52,7 +52,7 @@ colored banner appears while a scroll, zoom or Alt-Tab mode is active.
 | Open palm swipe left / right | ← / → arrow keys (slides, photos, video) |
 | Open palm swipe up / down | Task View (Win+Tab) / show desktop (Win+D) |
 
-Swipes need to be quick flicks. Bringing your hand back afterwards is ignored, so it won't
+A **swipe meter** (bottom-right cross) shows how close your movement is to triggering; an arm turns green when it fires. Swipes should be quick flicks. Bringing your hand back afterwards is ignored, so it won't
 scroll back. Hold gestures fire once per hold; to repeat, drop the gesture and make it again.
 
 Notes:
@@ -68,7 +68,7 @@ and index to click.
 ## Customizing (`config.json`)
 
 - `two_finger_swipe.scroll_notches`: how far one flick scrolls (default 6 wheel notches).
-- `two_finger_swipe.min_distance`: how far a flick must travel (fraction of the frame); lower means more sensitive.
+- `two_finger_swipe.min_hand_lengths`: how far a flick must travel, in hand lengths (wrist to knuckles); default 0.6. Lower means more sensitive. `palm_swipe.min_hand_lengths` is the same for open-palm swipes (default 1.0).
 - `two_finger_swipe.natural_scrolling`: `true` = touchpad style, `false` = flick up scrolls up.
 - `two_hand_zoom.step`: how far your hands move per zoom step (smaller means faster zoom).
 - `alt_tab.toggle_gesture` / `auto_close_seconds`.
@@ -93,7 +93,7 @@ Action types: `key`, `hotkey`, `type`, `scroll`, `click`, `command`, `print`, `n
 Key names follow pyautogui (`volumeup`, `volumemute`, `playpause`, `left`, `win`, `ctrl`, `f5`, letters...).
 
 **Camera & speed:**
-- `camera_width` / `camera_height` / `camera_fps`: requested camera mode (default 1280×720 at 60 fps).
+- `camera_width` / `camera_height` / `camera_fps`: requested camera mode (default 1280×720 at 30 fps).
   Your webcam gives the closest mode it supports.
 - `camera_mjpg`: ask for the compressed MJPG format, which many webcams need for 60 fps. Set it to `false` if the image looks wrong.
 - `detect_width`: tracking runs on a copy shrunk to this width (default 640), so the camera size doesn't slow it down.

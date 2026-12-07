@@ -7,8 +7,8 @@
   "two_finger_swipe": {
     "enabled": true,
     "gesture": "peace",
-    "min_distance": 0.15,
-    "window_seconds": 0.35,
+    "min_distance": 0.12,
+    "window_seconds": 0.4,
     "scroll_notches": 6,
     "natural_scrolling": true
   },

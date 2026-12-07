@@ -10,7 +10,7 @@ from controls import (  # noqa: E402
     SmoothScroller,
     SwipeTracker,
     TwoHandZoom,
-    knuckles,
+    two_fingertips,
 )
 from test_gestures import CASES, transform  # noqa: E402
 
@@ -55,7 +55,7 @@ FPS = 30
 
 
 def test_two_finger_swipe_up_then_return_is_ignored():
-    t = SwipeTracker(["peace"], knuckles, min_distance=0.15, window_s=0.35)
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
     out = []
     frame = 0
     for y in [0.7] * 3 + [0.7 - k * 0.03 for k in range(1, 9)]:  # fast flick up
@@ -69,7 +69,7 @@ def test_two_finger_swipe_up_then_return_is_ignored():
 
 
 def test_swipe_survives_brief_misclassification():
-    t = SwipeTracker(["peace"], knuckles, min_distance=0.15, window_s=0.35)
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
     out = []
     for k in range(10):
         g = "three" if k == 4 else "peace"  # one blurry frame mid-swipe
@@ -77,8 +77,22 @@ def test_swipe_survives_brief_misclassification():
     assert "swipe_right" in out
 
 
+def wrist_turn(direction, k):
+    """Peace hand rotating about the wrist (fingertips swing, knuckles barely move)."""
+    return [P(x, y) for x, y in transform(CASES["peace"], angle_deg=direction * k * 6, at=(0.5, 0.7))]
+
+
+def test_sideways_wrist_flick_is_detected():
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
+    out = [t.update(wrist_turn(+1, k), "peace", k / FPS) for k in range(8)]
+    assert "swipe_right" in out, out
+    t2 = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
+    out = [t2.update(wrist_turn(-1, k), "peace", k / FPS) for k in range(8)]
+    assert "swipe_left" in out, out
+
+
 def test_slow_drift_is_not_a_swipe():
-    t = SwipeTracker(["peace"], knuckles, min_distance=0.15, window_s=0.35)
+    t = SwipeTracker(["peace"], two_fingertips, min_distance=0.12, window_s=0.4)
     out = [t.update(pts("peace", (0.5, 0.7 - k * 0.003)), "peace", k / FPS) for k in range(60)]
     assert not any(out)
 

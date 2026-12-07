@@ -19,6 +19,7 @@ from gestures import (
     INDEX_MCP,
     INDEX_TIP,
     MIDDLE_MCP,
+    MIDDLE_TIP,
     THUMB_TIP,
     SwipeDetector,
     pinch_ratio,
@@ -53,6 +54,12 @@ def knuckles(lms) -> tuple[float, float]:
     return (lms[INDEX_MCP].x + lms[MIDDLE_MCP].x) / 2, (lms[INDEX_MCP].y + lms[MIDDLE_MCP].y) / 2
 
 
+def two_fingertips(lms) -> tuple[float, float]:
+    """Index/middle fingertip midpoint: follows a flick, which is mostly a wrist turn
+    that swings the fingertips a long way while the knuckles barely move."""
+    return (lms[INDEX_TIP].x + lms[MIDDLE_TIP].x) / 2, (lms[INDEX_TIP].y + lms[MIDDLE_TIP].y) / 2
+
+
 def wrist(lms) -> tuple[float, float]:
     return lms[0].x, lms[0].y
 
@@ -68,8 +75,8 @@ class SwipeTracker:
     def __init__(
         self,
         gestures,
-        point_fn=knuckles,
-        min_distance=0.15,
+        point_fn=two_fingertips,
+        min_distance=0.12,
         window_s=0.35,
         grace_frames=3,
         repeat_gap_s=0.3,

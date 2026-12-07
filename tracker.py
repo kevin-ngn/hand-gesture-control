@@ -27,7 +27,7 @@ from controls import (
     SmoothScroller,
     SwipeTracker,
     TwoHandZoom,
-    knuckles,
+    two_fingertips,
     wrist,
 )
 from gestures import INDEX_TIP, GestureStabilizer, classify, hand_size
@@ -126,8 +126,8 @@ def main() -> int:
     pinch_threshold = cfg.get("pinch_threshold", 0.3)
 
     two_finger = (
-        SwipeTracker([tf_cfg.get("gesture", "peace")], knuckles,
-                     tf_cfg.get("min_distance", 0.15), tf_cfg.get("window_seconds", 0.35))
+        SwipeTracker([tf_cfg.get("gesture", "peace")], two_fingertips,
+                     tf_cfg.get("min_distance", 0.12), tf_cfg.get("window_seconds", 0.4))
         if tf_cfg.get("enabled", True) else None
     )
     scroll_notches = float(tf_cfg.get("scroll_notches", 6))
@@ -226,6 +226,8 @@ def main() -> int:
                         step = 1 if s == "swipe_right" else -1
                         if alt_tab and alt_tab.is_open:
                             alt_tab.move(step, runner)
+                            add_log(f"alt-tab: {'next' if step > 0 else 'previous'} window")
+                            flash = ("NEXT >" if step > 0 else "< PREVIOUS", BLUE, now + 0.5)
                         else:
                             name = "two_finger_right" if step > 0 else "two_finger_left"
                             add_log(runner.run(name, actions_cfg.get(name)))
@@ -234,7 +236,10 @@ def main() -> int:
                     s = palm.update(lms, gesture, now) if palm else None
                     if s:
                         if alt_tab and alt_tab.is_open and s in ("swipe_left", "swipe_right"):
-                            alt_tab.move(1 if s == "swipe_right" else -1, runner)
+                            step = 1 if s == "swipe_right" else -1
+                            alt_tab.move(step, runner)
+                            add_log(f"alt-tab: {'next' if step > 0 else 'previous'} window")
+                            flash = ("NEXT >" if step > 0 else "< PREVIOUS", BLUE, now + 0.5)
                         else:
                             add_log(runner.run(s, actions_cfg.get(s)))
 
@@ -272,10 +277,10 @@ def main() -> int:
                 banner = None
                 if zoom and zoom.active:
                     banner = (f"ZOOM {zoom.level:+d}   pull apart = in, together = out", ORANGE)
-                elif alt_tab and alt_tab.is_open:
-                    banner = (f"ALT-TAB  window {alt_tab.position}   swipe left/right, 3 fingers to switch", BLUE)
                 elif flash and now < flash[2]:
                     banner = (flash[0], flash[1])
+                elif alt_tab and alt_tab.is_open:
+                    banner = (f"ALT-TAB  window {alt_tab.position}   swipe left/right, 3 fingers to switch", BLUE)
                 draw_hud(frame, gesture, banner, commands_on, log, fps, args.dry_run)
                 cv2.imshow("Hand Gesture Control", frame)
                 key = cv2.waitKey(1) & 0xFF

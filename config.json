@@ -37,6 +37,12 @@
     "step": 0.08
   },
 
+  "pinch_volume": {
+    "enabled": true,
+    "step": 0.035,
+    "hold_frames": 5
+  },
+
   "fist_then_open": {
     "enabled": true,
     "max_gap_seconds": 1.0

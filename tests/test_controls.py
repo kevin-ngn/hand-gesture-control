@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from controls import (  # noqa: E402
     AltTabToggle,
     FistThenOpen,
+    PinchVolume,
     SmoothScroller,
     SwipeTracker,
     TwoHandZoom,
@@ -224,6 +225,39 @@ def test_fist_then_open():
     for k in range(40):
         f3.update(None, 0.2 + k / FPS)
     assert not any(f3.update("open_palm", 2 + k / FPS) for k in range(5))
+
+
+def test_pinch_volume_slider():
+    v, r = PinchVolume(step=0.035, hold_frames=3), FakeRunner()
+    for _ in range(3):
+        active, ev = v.update([pinching_hand((0.5, 0.6))], r)
+    assert active and ev == "start"
+    for k in range(1, 11):  # move up 0.15 -> ~4 steps louder
+        v.update([pinching_hand((0.5, 0.6 - k * 0.015))], r)
+    for _ in range(5):
+        v.update([pinching_hand((0.5, 0.45))], r)
+    ups = r.events.count(("press", "volumeup"))
+    assert 3 <= ups <= 5 and ("press", "volumedown") not in r.events, r.events
+    r.events.clear()
+    for k in range(1, 11):  # back down -> quieter
+        v.update([pinching_hand((0.5, 0.45 + k * 0.015))], r)
+    assert r.events.count(("press", "volumedown")) >= 3
+    evs = [v.update([pts("open_palm", (0.5, 0.6))], r)[1] for _ in range(4)]
+    assert evs[-1] == "stop" and not v.active
+
+
+def test_pinch_volume_stays_off_for_two_hand_pinch():
+    v, r = PinchVolume(hold_frames=3), FakeRunner()
+    for _ in range(10):
+        active, _ = v.update([pinching_hand((0.4, 0.6)), pinching_hand((0.6, 0.6))], r)
+    assert not active and not r.events
+
+
+def test_still_pinch_does_not_change_volume():
+    v, r = PinchVolume(hold_frames=3), FakeRunner()
+    for _ in range(40):
+        v.update([pinching_hand((0.5, 0.6))], r)
+    assert not r.events
 
 
 if __name__ == "__main__":

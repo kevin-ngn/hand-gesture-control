@@ -301,3 +301,63 @@ class FistThenOpen:
             self._fist_seen_at = None
             return True
         return False
+
+
+class PinchVolume:
+    """One hand pinching (thumb + index) acts as a volume slider: move up = louder."""
+
+    def __init__(self, step=0.035, enter_ratio=0.3, keep_ratio=0.5, hold_frames=5, release_frames=4):
+        self.step = step  # vertical movement (frame heights) per volume key press (~2%)
+        self.enter_ratio = enter_ratio
+        self.keep_ratio = keep_ratio
+        self.hold_frames = hold_frames
+        self.release_frames = release_frames
+        self.active = False
+        self.level = 0
+        self._count = 0
+        self._misses = 0
+
+    @staticmethod
+    def _y(lms) -> float:
+        return (lms[THUMB_TIP].y + lms[INDEX_TIP].y) / 2
+
+    def stop(self) -> None:
+        self.active, self._count, self._misses = False, 0, 0
+
+    def update(self, hands, runner) -> tuple[bool, str | None]:
+        """Returns (active, event) where event is "start" / "stop" when that happens."""
+        thr = self.keep_ratio if self.active else self.enter_ratio
+        pinching = [h for h in hands if pinch_ratio(h) < thr]
+        # Exactly one pinching hand: two pinching hands means two-hand zoom.
+        hand = pinching[0] if len(pinching) == 1 else None
+
+        if not self.active:
+            if hand is None:
+                self._count = 0
+                return False, None
+            self._count += 1
+            if self._count < self.hold_frames:
+                return False, None
+            self.active, self._misses, self.level = True, 0, 0
+            self._smooth = _Smooth(0.5)
+            self._anchor = self._smooth(self._y(hand))
+            return True, "start"
+
+        if hand is None:
+            self._misses += 1
+            if len(pinching) >= 2 or self._misses >= self.release_frames:
+                self.stop()
+                return False, "stop"
+            return True, None
+
+        self._misses = 0
+        y = self._smooth(self._y(hand))
+        while self._anchor - y >= self.step:  # hand moved up
+            runner.press("volumeup")
+            self._anchor -= self.step
+            self.level += 1
+        while y - self._anchor >= self.step:  # hand moved down
+            runner.press("volumedown")
+            self._anchor += self.step
+            self.level -= 1
+        return True, None

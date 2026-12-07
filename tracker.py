@@ -26,6 +26,7 @@ from controls import (
     FistThenOpen,
     SmoothScroller,
     SwipeTracker,
+    PinchVolume,
     TwoHandZoom,
     two_fingertips,
     wrist,
@@ -134,6 +135,7 @@ def main() -> int:
     palm_cfg = cfg.get("palm_swipe", {})
     alt_cfg = cfg.get("alt_tab", {})
     zoom_cfg = cfg.get("two_hand_zoom", {})
+    vol_cfg = cfg.get("pinch_volume", {})
     fo_cfg = cfg.get("fist_then_open", {})
 
     runner = ActionRunner(dry_run=args.dry_run)
@@ -164,6 +166,12 @@ def main() -> int:
     alt_tab = AltTabToggle(alt_cfg.get("auto_close_seconds", 3)) if alt_cfg.get("enabled", True) else None
     alt_gesture = alt_cfg.get("toggle_gesture", "three")
     zoom = TwoHandZoom(zoom_cfg.get("step", 0.08), pinch_threshold) if zoom_cfg.get("enabled", True) else None
+    # In mouse mode a pinch is a click, so the pinch volume slider is off there.
+    volume = (
+        PinchVolume(vol_cfg.get("step", 0.035), pinch_threshold, hold_frames=vol_cfg.get("hold_frames", 5))
+        if vol_cfg.get("enabled", True) and mouse is None
+        else None
+    )
     fist_open = FistThenOpen(max_gap_s=fo_cfg.get("max_gap_seconds", 1.0)) if fo_cfg.get("enabled", True) else None
 
     print(raise_process_priority())
@@ -237,7 +245,19 @@ def main() -> int:
                         if ev == "stop":
                             stabilizer.block_until_change(gesture)
 
-                if zooming:
+                # One-hand pinch volume slider (only when not zooming).
+                adjusting_volume = False
+                if volume:
+                    if zooming:
+                        volume.stop()
+                    else:
+                        adjusting_volume, ev = volume.update(hands, runner)
+                        if ev:
+                            add_log(f"volume {'started' if ev == 'start' else 'ended'}")
+                            if ev == "stop":
+                                stabilizer.block_until_change(gesture)
+
+                if zooming or adjusting_volume:
                     stabilizer.update(None, now)
                     for t in (two_finger, palm):
                         if t:
@@ -316,7 +336,9 @@ def main() -> int:
                 for hand in hands:
                     draw_hand(frame, hand, show_numbers)
                 banner = None
-                if zoom and zoom.active:
+                if volume and volume.active:
+                    banner = (f"VOLUME {volume.level:+d}   move up = louder, down = quieter", (200, 80, 200))
+                elif zoom and zoom.active:
                     banner = (f"ZOOM {zoom.level:+d}   pull apart = in, together = out", ORANGE)
                 elif flash and now < flash[2]:
                     banner = (flash[0], flash[1])

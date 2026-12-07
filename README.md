@@ -41,11 +41,15 @@ colored banner appears while a scroll, zoom or Alt-Tab mode is active.
 
 ### Gestures
 
+The full list is in [CONTROLS.md](CONTROLS.md).
+
+
 | Command | Gesture |
 |---|---|
 | **Scroll** | ✌️ index + middle finger, quick **flick up or down**. Works like a touchpad: flick up to move down the page. Set `natural_scrolling: false` to reverse it. |
 | **Alt-Tab** | Show **3 fingers** to open the window switcher (Alt stays held). **Flick ✌️ left/right** to move between windows. Show **3 fingers again** to switch. |
 | **Zoom** | **Both hands**: pinch thumb + index on each hand, then **pull your hands apart** to zoom in or **push them together** to zoom out. Let go of either pinch to stop. (Ctrl + wheel: browsers, Office, Explorer, Photos.) |
+| **Volume** | Pinch thumb + index on **one hand**, then move it up (louder) or down (quieter). Let go to stop. |
 | **Mute** | Make a **fist, then open your hand**, within a second. Toggles mute. |
 | Play / pause | 🤘 index + pinky (hold) |
 | Volume up / down | 👍 / 👎 (hold) |
@@ -72,6 +76,7 @@ and index to click.
 - `two_finger_swipe.natural_scrolling`: `true` = touchpad style, `false` = flick up scrolls up.
 - `two_hand_zoom.step`: how far your hands move per zoom step (smaller means faster zoom).
 - `alt_tab.toggle_gesture` / `auto_close_seconds`.
+- `pinch_volume.step`: how far you move per volume step (smaller = faster). `enabled: false` turns it off.
 - `fist_then_open.max_gap_seconds`: time allowed between the fist and the open hand.
 
 **Commands** (`"actions"`): map any gesture to a command. Besides the gesture names, you can

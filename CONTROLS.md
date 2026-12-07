@@ -1,0 +1,64 @@
+# All controls
+
+Run `py -3.12 tracker.py`. Every gesture is mirrored like a mirror: your right is the screen's right.
+
+## Moving controls (follow your hand)
+
+| Control | How to do it | What happens |
+|---|---|---|
+| **Volume slider** | Pinch thumb + index on **one hand**, hold briefly, then move the hand **up / down** | Louder / quieter (about 2% per step). Let go of the pinch to stop. |
+| **Zoom** | Pinch thumb + index on **both hands**, then pull hands **apart / together** | Zoom in / out (Ctrl + mouse wheel). Let go of either pinch to stop. |
+| **Scroll** | ✌️ index + middle finger, quick **flick up / down** | Scrolls the page (touchpad style: flick up = move down the page) |
+
+## Alt-Tab (window switching)
+
+| Step | How to do it |
+|---|---|
+| 1. Open the switcher | Hold up **3 fingers** (index, middle, ring) |
+| 2. Pick a window | **Flick ✌️ left / right** (or swipe an open palm left / right) |
+| 3. Switch to it | Hold up **3 fingers** again |
+
+If your hand leaves the camera for 3 seconds while it's open, it switches automatically.
+
+## Swipes with an open palm
+
+| Swipe | What happens |
+|---|---|
+| Left / right | ← / → arrow keys (slides, photos, video seeking) |
+| Up | Task View (Win + Tab) |
+| Down | Show desktop (Win + D) |
+
+## Hold gestures (fire once per hold)
+
+| Gesture | What happens |
+|---|---|
+| ✊ **Fist, then open your hand** (within 1 second) | Mute / unmute |
+| 🤘 index + pinky | Play / pause |
+| 👍 thumbs up | Volume up (one step) |
+| 👎 thumbs down | Volume down (one step) |
+
+## Keyboard (click the camera window first)
+
+| Key | What happens |
+|---|---|
+| `c` | Commands on / off (tracking keeps running) |
+| `n` | Show landmark numbers |
+| `q` or `Esc` | Quit |
+
+## On screen
+
+- **Top bar:** commands on/off, the gesture it currently sees, camera / tracking frame rate.
+- **Colored banner:** shows the active control (VOLUME, ZOOM, ALT-TAB, SCROLL).
+- **Swipe meter** (bottom-right cross): fills up as you flick, turns green when it fires.
+- **Log** (bottom-left): the last commands sent.
+
+## Optional: mouse mode
+
+`py -3.12 tracker.py --mouse`: point your index finger to move the cursor, and pinch to click.
+In mouse mode, pinch means click, so the pinch volume slider is turned off.
+
+## Spare gestures (no command yet; set one in `config.json` → `"actions"`)
+
+`point` (index only), `gun` (thumb + index "L"), `four` (four fingers, thumb tucked),
+`call_me` (thumb + pinky), and ✌️ flicks left/right while Alt-Tab is closed
+(`two_finger_left` / `two_finger_right`).

@@ -1,5 +1,7 @@
 """Hand & finger tracking viewer: shows your hands and fingers live, no actions.
 
+This does NOT send any commands. For gesture commands run tracker.py.
+
 Usage:
     python hand_viewer.py              # default webcam
     python hand_viewer.py --camera 1   # another webcam
@@ -85,6 +87,10 @@ def draw_info_panel(frame, hands_info, fps):
 
     y = 28
     label(frame, f"Hands: {len(hands_info)}   {fps:.0f} fps", (12, y), 0.6)
+    y += 22
+    label(frame, "VIEWER ONLY - no commands", (12, y), 0.5, (80, 80, 255), 1)
+    y += 18
+    label(frame, "run tracker.py to control PC", (12, y), 0.45, (180, 180, 180), 1)
     y += 14
     for info in hands_info:
         y += 26
@@ -120,6 +126,8 @@ def main() -> int:
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
 
     landmarker = create_landmarker(args.hands)
+    print("Viewer only: this window shows tracking but sends no commands.")
+    print("For gesture commands run:  py -3.12 tracker.py")
     show_numbers, show_trails, show_info, mirror = False, True, True, True
     trails: dict[str, dict[str, deque]] = {}
     start = time.monotonic()

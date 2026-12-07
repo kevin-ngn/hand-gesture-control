@@ -66,6 +66,7 @@ CASES = {
     "four": hand("tuck", 1, 1, 1, 1),
     "fist": hand("tuck", 0, 0, 0, 0),
     "point": hand("tuck", 1, 0, 0, 0),
+    "gun": hand("out", 1, 0, 0, 0),
     "peace": hand("tuck", 1, 1, 0, 0),
     "three": hand("tuck", 1, 1, 1, 0),
     "rock": hand("tuck", 1, 0, 0, 1),

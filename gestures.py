@@ -30,6 +30,7 @@ GESTURES = [
     "open_palm",
     "fist",
     "point",
+    "gun",
     "peace",
     "three",
     "four",
@@ -130,7 +131,7 @@ def classify(lms: Sequence, pinch_threshold: float = 0.3) -> str | None:
                 return "thumbs_down"
         return "fist"
     if fingers == (True, False, False, False):
-        return "point"
+        return "gun" if t else "point"  # gun = "L" shape: thumb + index
     if fingers == (True, True, False, False):
         return "peace"
     if fingers == (True, True, True, False):
@@ -202,6 +203,16 @@ class GestureStabilizer:
             self._last_fire = now
             return gesture
         return None
+
+    def block_until_change(self, gesture: str | None) -> None:
+        """Treat `gesture` as already fired: it must be released before it can fire."""
+        self._current = gesture
+        self._count = 0
+        self._fired_current = True
+
+    def in_cooldown(self, now: float | None = None) -> bool:
+        now = time.monotonic() if now is None else now
+        return now - self._last_fire < self.cooldown_s
 
     def mark_fired(self, now: float | None = None) -> None:
         """Start the cooldown for an event fired outside update() (e.g. a swipe)."""

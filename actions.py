@@ -1,12 +1,12 @@
-"""Runs the action configured for a gesture.
+"""Sends keyboard/mouse input, and runs the action configured for a gesture.
 
 Action types (in config.json):
     {"type": "key",     "key": "playpause"}            press one key
     {"type": "hotkey",  "keys": ["ctrl", "shift", "t"]} press a key combo
     {"type": "type",    "text": "hello"}                type text
-    {"type": "scroll",  "amount": -5}                   scroll (negative = down)
+    {"type": "scroll",  "amount": -5}                   scroll wheel notches (negative = down)
     {"type": "click",   "button": "left"}               mouse click
-    {"type": "command", "command": "notify-send hi"}    run a shell command
+    {"type": "command", "command": "start notepad"}     run a shell command
     {"type": "print",   "text": "anything"}             just log (good for testing)
 
 Key names are pyautogui names, e.g. volumeup, volumedown, volumemute,
@@ -16,12 +16,19 @@ playpause, nexttrack, prevtrack, left, right, space, enter, esc, f5, win, comman
 from __future__ import annotations
 
 import subprocess
+import sys
+
+# On Windows pyautogui.scroll() takes raw wheel units (120 = one notch);
+# on macOS/Linux it takes notches.
+WHEEL_UNIT = 120 if sys.platform == "win32" else 1
 
 
 class ActionRunner:
     def __init__(self, dry_run: bool = False):
         self.dry_run = dry_run
         self._gui = None
+        self._held: set[str] = set()
+        self._scroll_rem = 0.0
         if not dry_run:
             import pyautogui  # imported lazily: needs a display
 
@@ -33,14 +40,83 @@ class ActionRunner:
     def gui(self):
         return self._gui
 
+    # ---- low-level input -------------------------------------------------
+
+    def _log(self, text: str) -> None:
+        print(("[dry-run] " if self.dry_run else "") + text)
+
+    def press(self, key: str) -> None:
+        if self.dry_run:
+            self._log(f"press {key}")
+        else:
+            self._gui.press(key)
+
+    def hotkey(self, *keys: str) -> None:
+        if self.dry_run:
+            self._log("hotkey " + "+".join(keys))
+        else:
+            self._gui.hotkey(*keys)
+
+    def key_down(self, key: str) -> None:
+        self._held.add(key)
+        if self.dry_run:
+            self._log(f"hold {key}")
+        else:
+            self._gui.keyDown(key)
+
+    def key_up(self, key: str) -> None:
+        self._held.discard(key)
+        if self.dry_run:
+            self._log(f"release {key}")
+        else:
+            self._gui.keyUp(key)
+
+    def release_all(self) -> None:
+        """Let go of any held keys (called on exit so Alt never stays stuck)."""
+        for key in list(self._held):
+            try:
+                self.key_up(key)
+            except Exception:
+                pass
+
+    def scroll_notches(self, notches: float) -> int:
+        """Scroll by a (possibly fractional) number of wheel notches; up is positive.
+
+        Fractions are accumulated so slow hand movement still scrolls smoothly.
+        Returns the raw amount actually sent.
+        """
+        unit = 1 if self.dry_run else WHEEL_UNIT
+        self._scroll_rem += notches * unit
+        send = int(self._scroll_rem)
+        if send:
+            self._scroll_rem -= send
+            if self.dry_run:
+                self._log(f"scroll {send:+d}")
+            else:
+                self._gui.scroll(send)
+        return send
+
+    def ctrl_scroll(self, notches: int) -> None:
+        """Ctrl + mouse wheel: zooms in browsers, Office, Explorer, image viewers..."""
+        if self.dry_run:
+            self._log(f"ctrl+scroll {notches:+d}  (zoom {'in' if notches > 0 else 'out'})")
+            return
+        self._gui.keyDown("ctrl")
+        try:
+            self._gui.scroll(int(notches * WHEEL_UNIT))
+        finally:
+            self._gui.keyUp("ctrl")
+
+    # ---- configured actions ----------------------------------------------
+
     def run(self, name: str, action: dict | None) -> str:
-        """Execute an action; returns a short description for the on-screen log."""
+        """Execute an action from config; returns a short description for the on-screen log."""
         if not action or action.get("type") in (None, "none"):
             return f"{name}: (no action)"
         kind = action["type"]
         desc = f"{name}: {kind} {self._describe(action)}"
         if self.dry_run or kind == "print":
-            print("[dry-run] " + desc if self.dry_run else desc)
+            self._log(desc)
             return desc
 
         g = self._gui
@@ -51,7 +127,7 @@ class ActionRunner:
         elif kind == "type":
             g.write(action["text"], interval=0.02)
         elif kind == "scroll":
-            g.scroll(int(action.get("amount", -3)))
+            g.scroll(int(float(action.get("amount", -3)) * WHEEL_UNIT))
         elif kind == "click":
             g.click(button=action.get("button", "left"))
         elif kind == "command":

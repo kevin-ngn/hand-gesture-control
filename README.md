@@ -28,60 +28,75 @@ show how your fingers move. It runs no actions, so it's safe to just play with.
 Keys: `n` landmark numbers · `t` trails · `i` info panel · `m` mirror · `s` screenshot · `q` quit.
 Options: `--camera 1`, `--hands 1`, `--width 640 --height 480` (lower resolution means higher FPS on slow machines).
 
-## Step 2: control things with gestures
+## Step 2: control your PC with gestures
 
 ```bash
-python tracker.py --dry-run      # try it first: shows gestures, only prints actions
-python tracker.py                # actually run the actions
-python tracker.py --mouse        # point to move the cursor, pinch to click
-python tracker.py --camera 1     # use a different webcam
+python tracker.py --dry-run      # try it first: shows what would happen, sends nothing
+python tracker.py                # real commands
 ```
 
-Press `q` or `Esc` in the preview window to quit. In the preview, green fingertips are
-fingers the tracker sees as extended and red ones are folded, which helps when a gesture
-isn't recognized.
+In the window: `c` turns commands on/off (handy when you need your hands for something
+else), `n` shows landmark numbers, `q` quits. The top bar shows the current gesture, and a
+colored banner appears while a scroll, zoom or Alt-Tab mode is active.
 
-## Gestures
+### Continuous controls (follow your hand)
 
-| Gesture       | How                                   | Default action   |
-|---------------|---------------------------------------|------------------|
-| `fist`        | all fingers closed                    | play / pause     |
-| `thumbs_up`   | fist, thumb up                        | volume up        |
-| `thumbs_down` | fist, thumb down                      | volume down      |
-| `rock`        | index + pinky up                      | mute             |
-| `peace`       | index + middle up                     | prints a message |
-| `point`       | index up (moves the cursor in mouse mode) | none         |
-| `pinch`       | thumb tip touches index tip (clicks in mouse mode) | none |
-| `three`, `four`, `open_palm`, `call_me` | | none        |
-| `swipe_left` / `swipe_right` | open palm, sweep sideways | previous / next track |
-| `swipe_up` / `swipe_down`    | open palm, sweep up/down  | scroll           |
+| Command | Gesture | How |
+|---|---|---|
+| **Scroll** | ✌️ index + middle up | Hold it briefly, then move your hand up or down and the page follows like a trackpad. Change the gesture to stop. |
+| **Zoom** | 🤏 "L": thumb + index out | Spread thumb and index apart to zoom in, bring them together to zoom out (Ctrl + wheel, works in browsers, Office, Explorer, Photos). |
+| **Alt-Tab** | 3 fingers (index, middle, ring) | Opens the window switcher. Move your hand right or left to pick a window, then **open your hand** to switch to it. |
 
-A static gesture fires once after you hold it for `hold_frames` frames. To repeat it,
-drop the gesture and make it again. After any action there's a `cooldown_seconds` wait.
+### Quick gestures
 
-## Customizing actions (`config.json`)
+| Gesture | Default command |
+|---|---|
+| Open palm, quick swipe left / right | ← / → arrow keys (slides, photos, video seeking) |
+| Open palm, swipe up | Task View (Win+Tab) |
+| Open palm, swipe down | Show desktop (Win+D) |
+| ✊ fist (hold) | play / pause |
+| 👍 / 👎 | volume up / down |
+| 🤘 index + pinky | mute |
+
+One-shot gestures fire once per hold; to repeat, drop the gesture and make it again.
+
+### Mouse mode (optional)
+
+`python tracker.py --mouse`: point with your index finger to move the cursor, and pinch thumb
+and index to click.
+
+## Customizing (`config.json`)
+
+**Continuous modes** (`"modes"`):
+- `scroll.sensitivity`: notches per full camera height of movement (default 40). Set `invert: true` for "natural" direction.
+- `zoom.step`: how far your fingers must move per zoom step (smaller means more sensitive).
+- `alt_tab.step`: how far your hand moves per window (fraction of frame width).
+- Each mode has `enabled` and `gesture` (any gesture name from the list below).
+
+**Quick gestures** (`"actions"`): map any gesture or swipe to a command:
 
 ```json
-"peace":    {"type": "hotkey",  "keys": ["ctrl", "shift", "t"]},
-"three":    {"type": "command", "command": "firefox https://example.com"},
-"call_me":  {"type": "type",    "text": "On my way!"},
-"four":     {"type": "key",     "key": "f5"},
-"open_palm":{"type": "none"}
+"swipe_left":  {"type": "hotkey",  "keys": ["alt", "left"]},
+"swipe_right": {"type": "hotkey",  "keys": ["alt", "right"]},
+"call_me":     {"type": "command", "command": "start chrome"},
+"four":        {"type": "key",     "key": "f5"},
+"rock":        {"type": "type",    "text": "On my way!"}
 ```
 
+(Alt+Left / Alt+Right are browser back / forward; `ctrl+tab` switches browser tabs.)
+
+Gesture names: `open_palm`, `fist`, `point`, `gun`, `peace`, `three`, `four`, `thumbs_up`,
+`thumbs_down`, `rock`, `call_me`, `pinch`, `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down`.
 Action types: `key`, `hotkey`, `type`, `scroll`, `click`, `command`, `print`, `none`.
-Key names follow pyautogui: `volumeup`, `volumedown`, `volumemute`, `playpause`,
-`nexttrack`, `prevtrack`, `left`, `right`, `space`, `enter`, `esc`, `f1`–`f12`, `win`,
-`command`, `ctrl`, `alt`, `shift`, letters, and so on.
+Key names follow pyautogui (`volumeup`, `playpause`, `left`, `win`, `ctrl`, `f5`, letters...).
 
 Tuning:
 - `hold_frames`: raise it if gestures trigger by accident, lower it to react faster.
-- `pinch_threshold`: how close the fingertips must be to count as a pinch (relative to hand size).
-- `swipe.min_distance`: how far (as a fraction of the frame width) a swipe must travel.
-- `mouse_control.smoothing`: 0 means raw and jittery, 0.8 means very smooth but laggy.
-- `mouse_control.frame_margin`: the inner area of the camera frame mapped to the whole screen.
+- `cooldown_seconds`: minimum time between quick commands.
+- `swipe.min_distance`: how far (fraction of frame width) a swipe must travel.
 
-Safety: pyautogui's fail-safe is on, so slamming the real mouse into a screen corner aborts.
+Safety: Alt is always released when a mode ends, your hand leaves the frame, you press `c`,
+or the app closes. pyautogui's fail-safe is on: slamming the real mouse into a screen corner aborts.
 
 ## OS notes
 - **macOS**: give your terminal Camera *and* Accessibility permission (System Settings → Privacy & Security) or key presses won't go through.
@@ -92,11 +107,14 @@ Safety: pyautogui's fail-safe is on, so slamming the real mouse into a screen co
 
 ```bash
 python tests/test_gestures.py
+python tests/test_controls.py
 ```
 
 ## Files
 - `hand_viewer.py`: tracking-only viewer (start here)
-- `tracker.py`: camera loop, overlay, mouse control, and wiring
+- `tracker.py`: gesture control app (commands, HUD, mouse control)
+- `controls.py`: continuous scroll / zoom / Alt-Tab modes
+- `hand_model.py`: downloads and loads the hand model
 - `gestures.py`: gesture classification from landmarks, swipe detection, debouncing
-- `actions.py`: runs the configured action
+- `actions.py`: sends keys / scroll / clicks and runs configured actions
 - `config.json`: your gesture → action mappings

@@ -24,11 +24,9 @@ from pathlib import Path
 
 import cv2
 import mediapipe as mp
-from mediapipe.tasks import python as mp_python
-from mediapipe.tasks.python import vision
 
 from gestures import classify, fingers_extended, pinch_ratio
-from tracker import ensure_model
+from hand_model import create_landmarker
 
 HERE = Path(__file__).resolve().parent
 
@@ -45,17 +43,6 @@ PALM_COLOUR = (200, 200, 200)
 WRIST_COLOUR = (60, 60, 230)
 TIPS = {"thumb": 4, "index": 8, "middle": 12, "ring": 16, "pinky": 20}
 
-
-def create_landmarker(num_hands: int) -> vision.HandLandmarker:
-    options = vision.HandLandmarkerOptions(
-        base_options=mp_python.BaseOptions(model_asset_path=str(ensure_model())),
-        running_mode=vision.RunningMode.VIDEO,
-        num_hands=num_hands,
-        min_hand_detection_confidence=0.5,
-        min_hand_presence_confidence=0.5,
-        min_tracking_confidence=0.5,
-    )
-    return vision.HandLandmarker.create_from_options(options)
 
 
 def draw_hand(frame, lms, show_numbers: bool) -> list[tuple[int, int]]:

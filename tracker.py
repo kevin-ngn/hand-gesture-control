@@ -6,7 +6,7 @@ Usage:
     python tracker.py --mouse         # also control the mouse pointer with your finger
     python tracker.py --config my.json --camera 1
 
-Keys in the window:  c  commands on/off   n  landmark numbers   q / Esc  quit
+Keys in the window:  c  commands on/off   p  pin on top   n  landmark numbers   q / Esc  quit
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from controls import (
 )
 from gestures import INDEX_TIP, GestureStabilizer, classify, hand_size
 from camera import CameraStream, detection_image, raise_process_priority
+from detectors import set_window_on_top
 from hand_model import create_landmarker
 from hand_viewer import draw_hand, label
 
@@ -198,7 +199,7 @@ def main() -> int:
         cv2.resizeWindow(window_name, window_width, int(window_width * cam_h / max(cam_w, 1)))
 
     landmarker = create_landmarker(num_hands=2)
-    commands_on, show_numbers = True, False
+    commands_on, show_numbers, pinned = True, False, False
     log: list[str] = []
     flash: tuple[str, tuple, float] | None = None  # short-lived banner, e.g. after a scroll
     start = time.monotonic()
@@ -362,6 +363,10 @@ def main() -> int:
                     add_log("commands " + ("on" if commands_on else "off"))
                 elif key == ord("n"):
                     show_numbers = not show_numbers
+                elif key == ord("p"):
+                    pinned = not pinned
+                    set_window_on_top(window_name, pinned)
+                    add_log("pinned on top" if pinned else "unpinned")
     except KeyboardInterrupt:
         pass
     finally:

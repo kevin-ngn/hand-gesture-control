@@ -25,8 +25,25 @@ with a separate color for each finger. Each hand is labeled Left or Right. A sid
 which fingers are up, the pinch distance and the recognized gesture, and fingertip trails
 show how your fingers move. It runs no actions, so it's safe to just play with.
 
-Keys: `n` landmark numbers · `t` trails · `i` info panel · `m` mirror · `s` screenshot · `q` quit.
+Keys: `p` pin on top · `b` boxes · `e` register admin face · `x` forget it · `n` landmark numbers · `t` trails · `i` info panel · `m` mirror · `s` screenshot · `q` quit.
 Options: `--camera 1`, `--hands 1`, `--fps 60`, `--window-width 1600`.
+
+### Identification boxes and pin
+
+The viewer also draws labeled boxes: **hands**, **cell phone**, **earring**, **necklace**, and
+faces: **ADMIN** for you, **person** for anyone else.
+
+- Press `e` once while you're alone in view to register your face as ADMIN (it takes ~5
+  samples over a couple of seconds). It refuses if two faces are visible or if the face
+  doesn't match. `x` forgets it. Your face data is saved only on this PC
+  (`models/admin_face.npy`, never uploaded to git). This labels faces; it's **not** a security lock.
+- Press `p` to **pin** the window on top of other windows. `b` turns the boxes off.
+- Earrings and necklaces are searched for around each face, where they're bigger in the image.
+  Small studs are hard to see: good light and being close to the camera help.
+- The face models (~40 MB) download on first start. `--no-boxes` starts without them.
+- To look for other things, see `tools/build_object_model.py`.
+
+The object model is Ultralytics YOLOE (AGPL-3.0), exported to ONNX so it runs with OpenCV alone.
 
 ## Step 2: control your PC with gestures
 
@@ -131,6 +148,8 @@ python tests/test_controls.py
 - `controls.py`: swipes, two-hand zoom, Alt-Tab toggle, smooth scrolling, fist→open
 - `hand_model.py`: downloads and loads the hand model
 - `camera.py`: threaded 60 fps webcam capture, process priority
+- `detectors.py`: identification boxes (objects, admin face), window pin
+- `detectors/`: the object model; `tools/build_object_model.py` rebuilds it
 - `gestures.py`: gesture classification from landmarks, swipe detection, debouncing
 - `actions.py`: sends keys / scroll / clicks and runs configured actions
 - `config.json`: your gesture → action mappings

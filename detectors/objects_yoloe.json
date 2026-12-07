@@ -1,0 +1,6 @@
+{
+  "names": ["cell phone", "earring", "stud earring", "necklace"],
+  "display": {"stud earring": "earring"},
+  "imgsz": 640,
+  "source": "Ultralytics YOLOE-11m-seg (AGPL-3.0) with text prompts baked in, exported to ONNX by tools/build_object_model.py"
+}

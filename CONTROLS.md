@@ -35,6 +35,20 @@ If your hand leaves the camera for 3 seconds while it's open, it switches automa
 | ✊ **Fist, then open your hand** (within 1 second) | Mute / unmute |
 | 🤘 index + pinky | Play / pause |
 
+## Viewer: identification boxes & pin (`py -3.12 hand_viewer.py`)
+
+| Key | What happens |
+|---|---|
+| `p` | **Pin**: keep the window on top of all other windows (press again to unpin) |
+| `b` | Identification boxes on / off |
+| `e` | Register **you** as ADMIN: look at the camera alone for ~2 seconds |
+| `x` | Forget the ADMIN face |
+
+Boxes: **hand (Left/Right)** green · **cell phone** blue · **earring** gold · **necklace** pink ·
+**ADMIN** thick red (you) · **person** grey (anyone else). Boxes update a few times a second.
+
+`p` also pins the gesture-control window (`tracker.py`).
+
 ## Keyboard (click the camera window first)
 
 | Key | What happens |

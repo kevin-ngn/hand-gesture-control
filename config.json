@@ -1,0 +1,40 @@
+{
+  "camera_index": 0,
+  "hold_frames": 6,
+  "cooldown_seconds": 1.0,
+  "pinch_threshold": 0.3,
+
+  "swipe": {
+    "enabled": true,
+    "while_gesture": "open_palm",
+    "min_distance": 0.25,
+    "window_seconds": 0.4
+  },
+
+  "mouse_control": {
+    "enabled": false,
+    "move_gesture": "point",
+    "click_gesture": "pinch",
+    "smoothing": 0.35,
+    "frame_margin": 0.15
+  },
+
+  "actions": {
+    "open_palm":   {"type": "none"},
+    "fist":        {"type": "key", "key": "playpause"},
+    "thumbs_up":   {"type": "key", "key": "volumeup"},
+    "thumbs_down": {"type": "key", "key": "volumedown"},
+    "peace":       {"type": "print", "text": "peace sign detected"},
+    "three":       {"type": "none"},
+    "four":        {"type": "none"},
+    "point":       {"type": "none"},
+    "rock":        {"type": "key", "key": "volumemute"},
+    "call_me":     {"type": "none"},
+    "pinch":       {"type": "none"},
+
+    "swipe_left":  {"type": "key", "key": "prevtrack"},
+    "swipe_right": {"type": "key", "key": "nexttrack"},
+    "swipe_up":    {"type": "scroll", "amount": 5},
+    "swipe_down":  {"type": "scroll", "amount": -5}
+  }
+}

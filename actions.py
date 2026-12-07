@@ -23,6 +23,37 @@ import sys
 WHEEL_UNIT = 120 if sys.platform == "win32" else 1
 
 
+# Volume / media keys are sent to Windows as "app commands" (what the keyboard's media
+# buttons trigger). pyautogui's way of pressing them is ignored on many PCs.
+WM_APPCOMMAND = 0x0319
+APPCOMMANDS = {
+    "volumemute": 8,
+    "volumedown": 9,
+    "volumeup": 10,
+    "nexttrack": 11,
+    "prevtrack": 12,
+    "stop": 13,
+    "playpause": 14,
+}
+
+
+def send_windows_appcommand(key: str) -> bool:
+    """Send a media/volume command to the Windows shell. Returns False if not possible."""
+    if sys.platform != "win32" or key not in APPCOMMANDS:
+        return False
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW("Shell_TrayWnd", None) or user32.GetForegroundWindow()
+        if not hwnd:
+            return False
+        user32.SendMessageW(hwnd, WM_APPCOMMAND, hwnd, APPCOMMANDS[key] << 16)
+        return True
+    except Exception:
+        return False
+
+
 class ActionRunner:
     def __init__(self, dry_run: bool = False):
         self.dry_run = dry_run
@@ -48,7 +79,7 @@ class ActionRunner:
     def press(self, key: str) -> None:
         if self.dry_run:
             self._log(f"press {key}")
-        else:
+        elif not send_windows_appcommand(key):
             self._gui.press(key)
 
     def hotkey(self, *keys: str) -> None:
@@ -121,7 +152,7 @@ class ActionRunner:
 
         g = self._gui
         if kind == "key":
-            g.press(action["key"])
+            self.press(action["key"])
         elif kind == "hotkey":
             g.hotkey(*action["keys"])
         elif kind == "type":

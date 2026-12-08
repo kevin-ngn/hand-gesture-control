@@ -1,4 +1,4 @@
-"""Identification boxes: objects (phone, earrings, necklace) and faces (admin vs others).
+"""Identification boxes: objects (phone, earrings) and faces (admin vs others).
 
 Runs in a background thread so hand tracking stays at full speed; boxes update a few
 times per second.
@@ -40,7 +40,6 @@ COLOURS = {
     "hand": (60, 200, 60),
     "cell phone": (255, 200, 0),
     "earring": (0, 215, 255),
-    "necklace": (200, 80, 255),
     "ADMIN": (40, 40, 255),
     "person": (180, 180, 180),
 }
@@ -58,9 +57,12 @@ def _download(path: Path, url: str) -> Path:
 
 class ObjectDetector:
     # Small things score lower, so they get a lower bar. Keys are model class names.
-    DEFAULT_CONF = {"cell phone": 0.35, "earring": 0.25, "stud earring": 0.25, "necklace": 0.3}
+    DEFAULT_CONF = {"cell phone": 0.35, "earring": 0.25, "stud earring": 0.25}
+    # Classes the model file still knows but that are switched off.
+    DEFAULT_IGNORE = {"necklace"}
 
-    def __init__(self, path: Path = OBJECT_MODEL, conf: float = 0.3, per_class_conf: dict | None = None):
+    def __init__(self, path: Path = OBJECT_MODEL, conf: float = 0.3, per_class_conf: dict | None = None,
+                 ignore: set[str] | None = None):
         info = json.loads(OBJECT_INFO.read_text(encoding="utf-8"))
         self.names: list[str] = info["names"]
         self.display: dict[str, str] = info.get("display", {})  # e.g. "stud earring" -> "earring"
@@ -69,6 +71,8 @@ class ObjectDetector:
         self.conf = conf
         self.per_class_conf = {**self.DEFAULT_CONF, **(per_class_conf or {})}
         self._out = self.net.getUnconnectedOutLayersNames()
+        ignore = self.DEFAULT_IGNORE if ignore is None else ignore
+        self._use = np.array([n not in ignore for n in self.names])
 
     def detect(self, frame, only: set[str] | None = None, offset=(0, 0)):
         """Returns [(label, score, (x1, y1, x2, y2))]. `only` limits to these display labels;
@@ -84,7 +88,7 @@ class ObjectDetector:
         out = self.net.forward(self._out)[0][0]  # (4 + classes [+ mask coefs], anchors)
 
         nc = len(self.names)
-        boxes, scores = out[:4].T, out[4:4 + nc].T
+        boxes, scores = out[:4].T, out[4:4 + nc].T * self._use  # switched-off classes score 0
         cls = scores.argmax(1)
         best = scores[np.arange(len(cls)), cls]
         thr = np.array([self.per_class_conf.get(n, self.conf) for n in self.names])
@@ -108,12 +112,12 @@ class ObjectDetector:
 
 
 def jewelry_region(face_box, frame_shape):
-    """Area around a face where earrings and a necklace would be (ears, neck, chest)."""
+    """Area around a face where earrings would be (ears, a little below the jaw)."""
     x1, y1, x2, y2 = face_box
     w, h = x2 - x1, y2 - y1
     H, W = frame_shape[:2]
     return (max(x1 - int(w * 0.7), 0), max(y1 - int(h * 0.3), 0),
-            min(x2 + int(w * 0.7), W), min(y2 + int(h * 1.6), H))
+            min(x2 + int(w * 0.7), W), min(y2 + int(h * 0.6), H))
 
 
 class FaceIdentifier:
@@ -241,16 +245,16 @@ class DetectionWorker:
                     self._store("faces", faces)
                 if self.objects:
                     if cycle % 2 == 0 or not faces:
-                        # Whole picture: phones (and big necklaces).
-                        self._store("objects", self.objects.detect(frame, only={"cell phone", "necklace"}))
+                        # Whole picture: phones.
+                        self._store("objects", self.objects.detect(frame, only={"cell phone"}))
                     else:
-                        # Zoom in around each face: earrings and necklaces are tiny in the full frame.
+                        # Zoom in around each face: earrings are tiny in the full frame.
                         found = []
                         for _, _, box in faces[:2]:
                             x1, y1, x2, y2 = jewelry_region(box, frame.shape)
                             crop = frame[y1:y2, x1:x2]
                             if crop.size:
-                                found += self.objects.detect(crop, only={"earring", "necklace"}, offset=(x1, y1))
+                                found += self.objects.detect(crop, only={"earring"}, offset=(x1, y1))
                         self._store("jewelry", found)
                 cycle += 1
             except Exception as e:  # never kill the viewer because of a detector hiccup

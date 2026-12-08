@@ -4,9 +4,13 @@ Usage:
     python tracker.py                 # run with config.json
     python tracker.py --dry-run       # recognise gestures but only print commands
     python tracker.py --mouse         # also control the mouse pointer with your finger
+    python tracker.py --no-boxes      # skip phone / earring / face boxes (saves CPU)
     python tracker.py --config my.json --camera 1
 
-Keys in the window:  c  commands on/off   p  pin on top   n  landmark numbers   q / Esc  quit
+Keys in the window:
+    c  commands on/off          p  pin window on top
+    b  identification boxes     e  register admin face    x  forget admin face
+    n  landmark numbers         q / Esc  quit
 """
 
 from __future__ import annotations
@@ -33,9 +37,9 @@ from controls import (
 )
 from gestures import INDEX_TIP, GestureStabilizer, classify, hand_size
 from camera import CameraStream, detection_image, raise_process_priority
-from detectors import set_window_on_top
+from detectors import DetectionWorker, draw_box, hand_box, set_window_on_top
 from hand_model import create_landmarker
-from hand_viewer import draw_hand, label
+from hand_viewer import draw_hand, draw_status, label
 
 HERE = Path(__file__).resolve().parent
 
@@ -94,6 +98,13 @@ def draw_swipe_meter(frame, progress: dict[str, float]) -> None:
     label(frame, "swipe", (cx - 26, cy + arm + 34), 0.5, (220, 220, 220))
 
 
+def draw_key_help(frame) -> None:
+    h, w = frame.shape[:2]
+    text = "c commands  p pin  b boxes  e admin  x forget  n nums  q quit"
+    tw = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)[0][0]
+    label(frame, text, (w - tw - 14, h - 12), 0.45, (180, 180, 180))
+
+
 def draw_hud(frame, gesture, banner, commands_on, log, fps, cam_fps, dry_run):
     h, w = frame.shape[:2]
     overlay = frame.copy()
@@ -127,6 +138,7 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="only print commands, don't run them")
     ap.add_argument("--mouse", action="store_true", help="enable mouse control")
     ap.add_argument("--no-preview", action="store_true", help="don't show the camera window")
+    ap.add_argument("--no-boxes", action="store_true", help="don't load the phone / earring / face detectors")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -198,6 +210,15 @@ def main() -> int:
         cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)  # drag the edges to resize
         cv2.resizeWindow(window_name, window_width, int(window_width * cam_h / max(cam_w, 1)))
 
+    # Identification boxes (hands, phone, earrings, faces with ADMIN) run in a background thread.
+    worker = None
+    if cfg.get("identification_boxes", {}).get("enabled", True) and not (args.no_boxes or args.no_preview):
+        try:
+            worker = DetectionWorker()
+        except Exception as e:
+            print(f"Identification boxes unavailable: {e}")
+    show_boxes = worker is not None
+
     landmarker = create_landmarker(num_hands=2)
     commands_on, show_numbers, pinned = True, False, False
     log: list[str] = []
@@ -226,6 +247,8 @@ def main() -> int:
                 break
             frame = cv2.flip(frame, 1)  # mirror, so moving right looks like right
             fh, fw = frame.shape[:2]
+            if worker and show_boxes:
+                worker.submit(frame.copy())  # clean copy: we draw on `frame` below
             ts = max(int((time.monotonic() - start) * 1000), last_ts + 1)
             last_ts = ts
             # Track on a smaller copy (fast); draw on the full-size frame (sharp).
@@ -335,8 +358,13 @@ def main() -> int:
                 fps = fps * 0.9 + (1 / dt) * 0.1
 
             if not args.no_preview:
-                for hand in hands:
+                for hand, handed in zip(hands, result.handedness):
                     draw_hand(frame, hand, show_numbers)
+                    if show_boxes:
+                        draw_box(frame, f"hand ({handed[0].category_name})", hand_box(hand, fw, fh), None, "hand")
+                if worker and show_boxes:
+                    for name, score, box in worker.fresh_results():
+                        draw_box(frame, name, box, score)
                 banner = None
                 if volume and volume.active:
                     banner = (f"VOLUME {volume.level * volume.presses_per_step * 2:+d}%   move up = louder, down = quieter", (200, 80, 200))
@@ -347,6 +375,8 @@ def main() -> int:
                 elif alt_tab and alt_tab.is_open:
                     banner = (f"ALT-TAB  window {alt_tab.position}   swipe left/right, 3 fingers to switch", BLUE)
                 draw_hud(frame, gesture, banner, commands_on, log, fps, cap.fps, args.dry_run)
+                draw_status(frame, pinned, show_boxes, worker, top=110)  # below the top bar and banner
+                draw_key_help(frame)
                 if commands_on:
                     for t in (two_finger, palm):
                         if t is not None and t.armed:
@@ -367,10 +397,20 @@ def main() -> int:
                     pinned = not pinned
                     set_window_on_top(window_name, pinned)
                     add_log("pinned on top" if pinned else "unpinned")
+                elif key == ord("b") and worker:
+                    show_boxes = not show_boxes
+                elif key == ord("e") and worker and worker.faces:
+                    worker.enroll()
+                    show_boxes = True
+                elif key == ord("x") and worker and worker.faces:
+                    worker.faces.forget()
+                    worker.last_enroll_msg = "admin face forgotten"
     except KeyboardInterrupt:
         pass
     finally:
         release_everything()
+        if worker:
+            worker.stop()
         cap.release()
         landmarker.close()
         cv2.destroyAllWindows()

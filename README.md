@@ -30,7 +30,7 @@ Options: `--camera 1`, `--hands 1`, `--fps 60`, `--window-width 1600`.
 
 ### Identification boxes and pin
 
-The viewer also draws labeled boxes: **hands**, **cell phone**, **earring**, **necklace**, and
+Both the viewer and `tracker.py` draw labeled boxes: **hands**, **cell phone**, **earring**, and
 faces: **ADMIN** for you, **person** for anyone else.
 
 - Press `e` once while you're alone in view to register your face as ADMIN (it takes ~5
@@ -38,7 +38,7 @@ faces: **ADMIN** for you, **person** for anyone else.
   doesn't match. `x` forgets it. Your face data is saved only on this PC
   (`models/admin_face.npy`, never uploaded to git). This labels faces; it's **not** a security lock.
 - Press `p` to **pin** the window on top of other windows. `b` turns the boxes off.
-- Earrings and necklaces are searched for around each face, where they're bigger in the image.
+- Earrings are searched for around each face, where they're bigger in the image.
   Small studs are hard to see: good light and being close to the camera help.
 - The face models (~40 MB) download on first start. `--no-boxes` starts without them.
 - To look for other things, see `tools/build_object_model.py`.

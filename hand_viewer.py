@@ -14,7 +14,7 @@ Keys in the window:
     m  toggle mirror view
     s  save a screenshot
     p  pin: keep this window on top of other windows
-    b  identification boxes on/off (hands, phone, earrings, necklace, faces)
+    b  identification boxes on/off (hands, phone, earrings, faces)
     e  register your face as ADMIN (look at the camera for a moment)
     x  forget the admin face
     q / Esc  quit
@@ -124,8 +124,8 @@ def draw_info_panel(frame, hands_info, fps, cam_fps=0.0):
     label(frame, "p pin  b boxes  e admin  x forget  n nums  t trails  i info  s shot  q quit", (12, h - 12), 0.4, (180, 180, 180))
 
 
-def draw_status(frame, pinned: bool, show_boxes: bool, worker) -> None:
-    """Top-right status: pin state, boxes, admin enrollment."""
+def draw_status(frame, pinned: bool, show_boxes: bool, worker, top: int = 26) -> None:
+    """Right-side status: pin state, boxes, admin enrollment."""
     w = frame.shape[1]
     lines = []
     if pinned:
@@ -142,7 +142,7 @@ def draw_status(frame, pinned: bool, show_boxes: bool, worker) -> None:
                 lines.append(("press e to register admin face", (200, 200, 200)))
     for i, (text, colour) in enumerate(lines):
         tw = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 1)[0][0]
-        label(frame, text, (w - tw - 14, 26 + i * 24), 0.55, colour, 1)
+        label(frame, text, (w - tw - 14, top + i * 24), 0.55, colour, 1)
 
 
 def main() -> int:

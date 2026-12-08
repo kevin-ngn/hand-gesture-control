@@ -10,6 +10,10 @@
   "cooldown_seconds": 1.0,
   "pinch_threshold": 0.3,
 
+  "identification_boxes": {
+    "enabled": true
+  },
+
   "two_finger_swipe": {
     "enabled": true,
     "gesture": "peace",

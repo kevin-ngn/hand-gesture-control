@@ -2,12 +2,12 @@
 
 Needs the heavy tools only for this one-off build (not for running the app):
     py -3.12 -m pip install ultralytics onnx onnxslim
-    py -3.12 tools/build_object_model.py "cell phone" earring "stud earring" necklace watch
+    py -3.12 tools/build_object_model.py "cell phone" earring "stud earring" watch
 
 Then restart the viewer. Plain words work best ("watch", "glasses", "ring"); a more
 specific wording can help ("stud earring" finds small earrings much better). Names
 that should show under another label go in "display" in detectors/objects_yoloe.json.
-The viewer looks for phones in the whole picture and for earrings/necklaces around faces.
+The viewer looks for phones in the whole picture and for earrings around faces.
 """
 
 import json
@@ -18,7 +18,7 @@ from pathlib import Path
 from ultralytics import YOLOE
 
 HERE = Path(__file__).resolve().parents[1]
-names = sys.argv[1:] or ["cell phone", "earring", "stud earring", "necklace"]
+names = sys.argv[1:] or ["cell phone", "earring", "stud earring"]
 
 model = YOLOE("yoloe-11m-seg.pt")  # medium: much better at small things than "s"
 model.set_classes(names, model.get_text_pe(names))

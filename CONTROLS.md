@@ -42,7 +42,21 @@ If your hand leaves the camera for 3 seconds while it's open, it switches automa
 
 | Gesture | What happens |
 |---|---|
-| 🤘 index + pinky | Play / pause |
+| 🤘 index + pinky ("music" sign) | Open Spotify (or bring it to the front) |
+
+## Spotify (only while a Spotify window is open and visible on screen)
+
+Point with your **index finger** and hold it for half a second:
+
+| Point | What happens |
+|---|---|
+| 👈 Left | Previous track |
+| 👉 Right | Next track |
+| ☝️ Straight up (centre) | Play / pause |
+
+Pointing does nothing when Spotify is closed, minimised or completely hidden behind other
+windows. Commands go to Spotify itself, not to other players. Pointing up next to your
+mouth is the 🤫 mute sign, not play/pause.
 
 ## Identification boxes & pin (in `tracker.py` and the viewer)
 

@@ -69,7 +69,8 @@ The full list is in [CONTROLS.md](CONTROLS.md).
 | **Volume** | Pinch thumb + index on **one hand**, then move it up (louder) or down (quieter), about 10% per step. Let go to stop. |
 | **Mute sound** | 🤫 Hold your **index finger up against your lips** ("shh"). Toggles mute. |
 | **Mute microphone** | ✋ **Cover your mouth with a flat hand**. Toggles the mic for every app (Windows). |
-| Play / pause | 🤘 index + pinky (hold) |
+| **Open Spotify** | 🤘 index + pinky (hold) |
+| **Spotify tracks** | ☝️ Point **left** = previous, **right** = next, **up** = play / pause. Hold ½ s. Only while Spotify is visible on screen. |
 | Open palm swipe left / right | ← / → arrow keys (slides, photos, video) |
 | Open palm swipe up / down | Task View (Win+Tab) / show desktop (Win+D) |
 
@@ -109,6 +110,7 @@ and index to click.
 - `two_hand_zoom.step`: how far your hands move per zoom step (smaller means faster zoom).
 - `alt_tab.toggle_gesture` / `auto_close_seconds`.
 - `pinch_volume.step`: how far you move per volume step (smaller = faster). `presses_per_step`: volume key presses per step (each is ~2%; default 5 = ~10%). `enabled: false` turns it off.
+- `spotify_pointing.hold_seconds`: how long to hold a point (default 0.5). `enabled: false` turns it off.
 - `face_signs.hold_seconds`: how long to hold a mute sign (default 0.4). `enabled: false` turns both off.
 
 **Commands** (`"actions"`): map any gesture to a command. Besides the gesture names, you can
@@ -162,6 +164,7 @@ python tests/test_controls.py
 - `hand_viewer.py`: tracking-only viewer (start here)
 - `tracker.py`: gesture control app (commands, HUD, mouse control)
 - `controls.py`: swipes, two-hand zoom, Alt-Tab toggle, smooth scrolling, pinch volume
+- `spotify.py`: pointing direction and the "is Spotify visible" check
 - `signs.py`: face signs (finger on lips, hand over mouth) and the mouth finder
 - `hand_model.py`: downloads and loads the hand model
 - `camera.py`: threaded 60 fps webcam capture, process priority

@@ -40,6 +40,7 @@ from camera import CameraStream, detection_image, raise_process_priority
 from detectors import AdminGate, DetectionWorker, draw_box, hand_box, set_window_on_top
 from hand_model import create_landmarker
 from mic import MicPopup, MicWatcher
+from spotify import LABEL as SPOTIFY_LABEL, PLAY_PAUSE, SpotifyWindow, point_direction
 from signs import FINGER_ON_LIPS, FaceSignDetector, MouthFinder, face_sign, near_face
 from hand_viewer import draw_hand, draw_status, hand_side, label
 
@@ -156,6 +157,7 @@ def main() -> int:
     zoom_cfg = cfg.get("two_hand_zoom", {})
     vol_cfg = cfg.get("pinch_volume", {})
     fs_cfg = cfg.get("face_signs", {})
+    sp_cfg = cfg.get("spotify_pointing", {})
 
     runner = ActionRunner(dry_run=args.dry_run)
 
@@ -193,6 +195,11 @@ def main() -> int:
         else None
     )
     # 🤫 finger on lips = mute sound, ✋ hand over mouth = mute microphone.
+    # Point left / right / up = previous / next / play-pause, only while Spotify is visible.
+    spotify, spotify_hold = None, None
+    if sp_cfg.get("enabled", True):
+        spotify = SpotifyWindow()
+        spotify_hold = FaceSignDetector(sp_cfg.get("hold_seconds", 0.5))  # same hold-to-fire logic
     mouth_finder, face_signs = None, None
     if fs_cfg.get("enabled", True):
         try:
@@ -330,6 +337,7 @@ def main() -> int:
                             add_log(msg)
 
                     # Signs against the face: 🤫 finger on lips, ✋ hand over mouth.
+                    sign = None
                     if face_signs:
                         sign = face_sign(lms, mouth, fw / fh)
                         fired = face_signs.update(sign, now)
@@ -347,6 +355,26 @@ def main() -> int:
                                     mic_popup.show(runner.mic_muted)
                                     if mic_watch and runner.mic_muted is not None:
                                         mic_watch.state = runner.mic_muted  # already shown
+
+                    # Spotify: point left / right / up (only while a Spotify window is visible).
+                    if spotify:
+                        direction = None
+                        if lms is not None and sign is None and mouse is None and spotify.visible(now):
+                            direction = point_direction(lms, fw / fh)
+                            if direction == PLAY_PAUSE and mouth is not None:
+                                # A finger up by your face is the "shh" sign, not play/pause.
+                                tip = (lms[INDEX_TIP].x * fw / fh, lms[INDEX_TIP].y)
+                                m = (mouth.x * fw / fh, mouth.y)
+                                if ((tip[0] - m[0]) ** 2 + (tip[1] - m[1]) ** 2) ** 0.5 < 1.3 * mouth.face_w * fw / fh:
+                                    direction = None
+                        fired = spotify_hold.update(direction, now)
+                        if fired:
+                            if args.dry_run:
+                                print(f"[dry-run] spotify: {SPOTIFY_LABEL[fired]}")
+                                add_log(f"[dry-run] spotify: {SPOTIFY_LABEL[fired]}")
+                            elif spotify.send(fired):
+                                add_log(f"spotify: {SPOTIFY_LABEL[fired]}")
+                            flash = (f"SPOTIFY  {SPOTIFY_LABEL[fired]}", (84, 185, 30), now + 1.0)
 
                     # Two-finger swipes: up/down scroll; left/right move in Alt-Tab.
                     s = two_finger.update(lms, gesture, now, fw / fh) if two_finger else None
@@ -428,9 +456,13 @@ def main() -> int:
                     cv2.circle(frame, (int(mouth.x * fw), int(mouth.y * fh)), 6, (0, 215, 255), -1, cv2.LINE_AA)
                 banner = None
                 hold = face_signs.progress if (face_signs and commands_on) else 0.0
+                sp_hold = spotify_hold.progress if (spotify_hold and commands_on) else 0.0
                 if 0 < hold < 1:
                     what = "mute sound" if face_signs.current == FINGER_ON_LIPS else "mute microphone"
                     banner = (f"hold to {what}  {'|' * int(hold * 20)}", (0, 140, 255))
+                elif 0 < sp_hold < 1:
+                    what = SPOTIFY_LABEL[spotify_hold.current].strip("<> ").lower()
+                    banner = (f"Spotify: hold to {what}  {'|' * int(sp_hold * 20)}", (84, 185, 30))
                 elif volume and volume.active:
                     banner = (f"VOLUME {volume.level * volume.presses_per_step * 2:+d}%   move up = louder, down = quieter", (200, 80, 200))
                 elif zoom and zoom.active:

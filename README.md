@@ -67,7 +67,8 @@ The full list is in [CONTROLS.md](CONTROLS.md).
 | **Alt-Tab** | Show **3 fingers** to open the window switcher (Alt stays held). **Flick ✌️ left/right** to move between windows. Show **3 fingers again** to switch. |
 | **Zoom** | **Both hands**: pinch thumb + index on each hand, then **pull your hands apart** to zoom in or **push them together** to zoom out. Let go of either pinch to stop. (Ctrl + wheel: browsers, Office, Explorer, Photos.) |
 | **Volume** | Pinch thumb + index on **one hand**, then move it up (louder) or down (quieter), about 10% per step. Let go to stop. |
-| **Mute** | Make a **fist, then open your hand**, within a second. Toggles mute. |
+| **Mute sound** | 🤫 Hold your **index finger up against your lips** ("shh"). Toggles mute. |
+| **Mute microphone** | ✋ **Cover your mouth with a flat hand**. Toggles the mic for every app (Windows). |
 | Play / pause | 🤘 index + pinky (hold) |
 | Open palm swipe left / right | ← / → arrow keys (slides, photos, video) |
 | Open palm swipe up / down | Task View (Win+Tab) / show desktop (Win+D) |
@@ -79,6 +80,13 @@ Notes:
 - Scroll and zoom go to the window **under the mouse pointer**; arrow keys go to the **active**
   window (click it once first). Volume, mute, play/pause, Alt-Tab and Task View work anywhere.
 - If Alt-Tab is open and your hand leaves the camera for 3 seconds, it lets go of Alt automatically.
+- The two mute signs need your **face in view**: the app finds your mouth with a small face
+  detector. Hold the sign for about half a second (an orange "hold to mute" bar fills up);
+  it fires once, so take your hand away before doing it again. Open-palm swipes are paused
+  while your hand is up by your face, so reaching for your mouth doesn't swipe.
+- Mic mute needs `pycaw` (it's in requirements.txt): `py -3.12 -m pip install pycaw`. It mutes
+  your default microphone in Windows, so Discord, Teams, Zoom, etc. all stop hearing you.
+  The banner shows **MIC OFF** / **MIC ON**.
 
 ### Mouse mode (optional)
 
@@ -93,10 +101,10 @@ and index to click.
 - `two_hand_zoom.step`: how far your hands move per zoom step (smaller means faster zoom).
 - `alt_tab.toggle_gesture` / `auto_close_seconds`.
 - `pinch_volume.step`: how far you move per volume step (smaller = faster). `presses_per_step`: volume key presses per step (each is ~2%; default 5 = ~10%). `enabled: false` turns it off.
-- `fist_then_open.max_gap_seconds`: time allowed between the fist and the open hand.
+- `face_signs.hold_seconds`: how long to hold a mute sign (default 0.4). `enabled: false` turns both off.
 
 **Commands** (`"actions"`): map any gesture to a command. Besides the gesture names, you can
-map `fist_then_open`, `swipe_left/right/up/down` (open palm) and `two_finger_left/right`
+map `finger_on_lips`, `hand_over_mouth`, `swipe_left/right/up/down` (open palm) and `two_finger_left/right`
 (✌️ flicks when Alt-Tab is closed). For example:
 
 ```json
@@ -110,7 +118,7 @@ map `fist_then_open`, `swipe_left/right/up/down` (open palm) and `two_finger_lef
 
 Gesture names: `open_palm`, `fist`, `point`, `gun`, `peace`, `three`, `four`, `thumbs_up`,
 `thumbs_down`, `rock`, `call_me`, `pinch`.
-Action types: `key`, `hotkey`, `type`, `scroll`, `click`, `command`, `print`, `none`.
+Action types: `key`, `hotkey`, `type`, `scroll`, `click`, `command`, `mic_mute`, `print`, `none`.
 Key names follow pyautogui (`volumeup`, `volumemute`, `playpause`, `left`, `win`, `ctrl`, `f5`, letters...).
 
 **Camera & speed:**
@@ -145,7 +153,8 @@ python tests/test_controls.py
 ## Files
 - `hand_viewer.py`: tracking-only viewer (start here)
 - `tracker.py`: gesture control app (commands, HUD, mouse control)
-- `controls.py`: swipes, two-hand zoom, Alt-Tab toggle, smooth scrolling, fist→open
+- `controls.py`: swipes, two-hand zoom, Alt-Tab toggle, smooth scrolling, pinch volume
+- `signs.py`: face signs (finger on lips, hand over mouth) and the mouth finder
 - `hand_model.py`: downloads and loads the hand model
 - `camera.py`: threaded 60 fps webcam capture, process priority
 - `detectors.py`: identification boxes (objects, admin face), window pin

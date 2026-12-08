@@ -1,4 +1,4 @@
-"""Tests swipes, two-hand zoom, Alt-Tab toggle, smooth scroll and fist->open."""
+"""Tests swipes, two-hand zoom, Alt-Tab toggle, smooth scroll and pinch volume."""
 import sys
 from pathlib import Path
 
@@ -6,7 +6,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from controls import (  # noqa: E402
     AltTabToggle,
-    FistThenOpen,
     PinchVolume,
     SmoothScroller,
     SwipeTracker,
@@ -209,22 +208,6 @@ def test_alt_tab_released_when_hand_leaves():
     a.update(False, r, now=1)
     assert "alt" in r.held
     assert a.update(False, r, now=3.5) is not None and "alt" not in r.held
-
-
-def test_fist_then_open():
-    f = FistThenOpen()
-    seq = ["fist"] * 5 + ["four", "open_palm", "open_palm", "open_palm", "open_palm"]
-    assert [f.update(g, k / FPS) for k, g in enumerate(seq)].count(True) == 1
-    # open hand on its own does nothing
-    f2 = FistThenOpen()
-    assert not any(f2.update("open_palm", k / FPS) for k in range(20))
-    # too slow between fist and open hand: nothing
-    f3 = FistThenOpen()
-    for k in range(5):
-        f3.update("fist", k / FPS)
-    for k in range(40):
-        f3.update(None, 0.2 + k / FPS)
-    assert not any(f3.update("open_palm", 2 + k / FPS) for k in range(5))
 
 
 def test_pinch_volume_slider():

@@ -8,6 +8,7 @@ Action types (in config.json):
     {"type": "click",   "button": "left"}               mouse click
     {"type": "command", "command": "start notepad"}     run a shell command
     {"type": "print",   "text": "anything"}             just log (good for testing)
+    {"type": "mic_mute"}                                mute / unmute the microphone (Windows)
 
 Key names are pyautogui names, e.g. volumeup, volumedown, volumemute,
 playpause, nexttrack, prevtrack, left, right, space, enter, esc, f5, win, command.
@@ -54,12 +55,57 @@ def send_windows_appcommand(key: str) -> bool:
         return False
 
 
+APPCOMMAND_MICROPHONE_VOLUME_MUTE = 24
+
+
+def toggle_windows_microphone() -> bool | None:
+    """Mute / unmute the default microphone(s) for every app. Returns the new state
+    (True = muted), or None if it can't be read (then the result is unknown)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import comtypes
+        from pycaw.api.endpointvolume import IAudioEndpointVolume
+        from pycaw.api.mmdeviceapi import IMMDeviceEnumerator
+        from pycaw.constants import CLSID_MMDeviceEnumerator
+    except ImportError:
+        # pycaw missing: ask Windows via an app command (works on some PCs only).
+        user32 = __import__("ctypes").windll.user32
+        hwnd = user32.FindWindowW("Shell_TrayWnd", None) or user32.GetForegroundWindow()
+        user32.SendMessageW(hwnd, WM_APPCOMMAND, hwnd, APPCOMMAND_MICROPHONE_VOLUME_MUTE << 16)
+        print("Tip: py -3.12 -m pip install pycaw  makes microphone mute reliable.")
+        return None
+
+    comtypes.CoInitialize()
+    enum = comtypes.CoCreateInstance(CLSID_MMDeviceEnumerator, IMMDeviceEnumerator, comtypes.CLSCTX_INPROC_SERVER)
+    # Apps may record from the "default" or the "communications" mic; mute both if they differ.
+    endpoints, seen = [], set()
+    for role in (0, 2):  # eConsole, eCommunications
+        try:
+            dev = enum.GetDefaultAudioEndpoint(1, role)  # 1 = eCapture
+        except Exception:
+            continue
+        dev_id = dev.GetId()
+        if dev_id in seen:
+            continue
+        seen.add(dev_id)
+        iface = dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None)
+        endpoints.append(iface.QueryInterface(IAudioEndpointVolume))
+    if not endpoints:
+        raise RuntimeError("no microphone found")
+    muted = not bool(endpoints[0].GetMute())
+    for ep in endpoints:
+        ep.SetMute(muted, None)
+    return muted
+
+
 class ActionRunner:
     def __init__(self, dry_run: bool = False):
         self.dry_run = dry_run
         self._gui = None
         self._held: set[str] = set()
         self._scroll_rem = 0.0
+        self.mic_muted: bool | None = None  # last known microphone state
         if not dry_run:
             import pyautogui  # imported lazily: needs a display
 
@@ -151,6 +197,16 @@ class ActionRunner:
             return desc
 
         g = self._gui
+        if kind == "mic_mute":
+            try:
+                self.mic_muted = toggle_windows_microphone()
+            except Exception as e:  # e.g. no microphone plugged in
+                self.mic_muted = None
+                return f"{name}: mic mute failed ({e})"
+            state = {True: "MIC OFF", False: "MIC ON", None: "mic mute toggled"}[self.mic_muted]
+            desc = f"{name}: {state}"
+            print(desc)
+            return desc
         if kind == "key":
             self.press(action["key"])
         elif kind == "hotkey":

@@ -27,7 +27,6 @@ import mediapipe as mp
 from actions import ActionRunner
 from controls import (
     AltTabToggle,
-    FistThenOpen,
     SmoothScroller,
     SwipeTracker,
     PinchVolume,
@@ -39,6 +38,7 @@ from gestures import INDEX_TIP, GestureStabilizer, classify, hand_size
 from camera import CameraStream, detection_image, raise_process_priority
 from detectors import DetectionWorker, draw_box, hand_box, set_window_on_top
 from hand_model import create_landmarker
+from signs import FINGER_ON_LIPS, FaceSignDetector, MouthFinder, face_sign, near_face
 from hand_viewer import draw_hand, draw_status, hand_side, label
 
 HERE = Path(__file__).resolve().parent
@@ -149,7 +149,7 @@ def main() -> int:
     alt_cfg = cfg.get("alt_tab", {})
     zoom_cfg = cfg.get("two_hand_zoom", {})
     vol_cfg = cfg.get("pinch_volume", {})
-    fo_cfg = cfg.get("fist_then_open", {})
+    fs_cfg = cfg.get("face_signs", {})
 
     runner = ActionRunner(dry_run=args.dry_run)
 
@@ -186,7 +186,14 @@ def main() -> int:
         if vol_cfg.get("enabled", True) and mouse is None
         else None
     )
-    fist_open = FistThenOpen(max_gap_s=fo_cfg.get("max_gap_seconds", 1.0)) if fo_cfg.get("enabled", True) else None
+    # 🤫 finger on lips = mute sound, ✋ hand over mouth = mute microphone.
+    mouth_finder, face_signs = None, None
+    if fs_cfg.get("enabled", True):
+        try:
+            mouth_finder = MouthFinder()
+            face_signs = FaceSignDetector(fs_cfg.get("hold_seconds", 0.4))
+        except Exception as e:
+            print(f"Face signs (mute) unavailable: {e}")
 
     print(raise_process_priority())
     cam_index = args.camera if args.camera is not None else cfg.get("camera_index", 0)
@@ -252,7 +259,8 @@ def main() -> int:
             ts = max(int((time.monotonic() - start) * 1000), last_ts + 1)
             last_ts = ts
             # Track on a smaller copy (fast); draw on the full-size frame (sharp).
-            rgb = cv2.cvtColor(detection_image(frame, detect_width), cv2.COLOR_BGR2RGB)
+            small = detection_image(frame, detect_width)
+            rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
             result = landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
 
             hands = list(result.hand_landmarks)
@@ -260,6 +268,7 @@ def main() -> int:
             lms = max(hands, key=hand_size) if hands else None
             gesture = classify(lms, pinch_threshold) if lms else None
             now = time.monotonic()
+            mouth = mouth_finder.update(small, now) if (mouth_finder and hands) else None
 
             if commands_on:
                 zooming = False
@@ -293,9 +302,20 @@ def main() -> int:
                         if msg:
                             add_log(msg)
 
-                    # Fist, then open hand (default: mute).
-                    if fist_open and fist_open.update(gesture, now):
-                        add_log(runner.run("fist_then_open", actions_cfg.get("fist_then_open")))
+                    # Signs against the face: 🤫 finger on lips, ✋ hand over mouth.
+                    if face_signs:
+                        sign = face_sign(lms, mouth, fw / fh)
+                        fired = face_signs.update(sign, now)
+                        if palm and (sign or near_face(lms, mouth, fw / fh)):
+                            palm.suppress(0.4, now)  # raising a hand to your mouth isn't a swipe
+                        if fired:
+                            msg = runner.run(fired, actions_cfg.get(fired))
+                            add_log(msg)
+                            if fired == FINGER_ON_LIPS:
+                                flash = ("SOUND MUTE / UNMUTE", (90, 90, 90), now + 1.2)
+                            else:
+                                state = {True: "MIC OFF", False: "MIC ON"}.get(runner.mic_muted, "MIC MUTE / UNMUTE")
+                                flash = (state, (40, 40, 200) if runner.mic_muted else (90, 90, 90), now + 1.2)
 
                     # Two-finger swipes: up/down scroll; left/right move in Alt-Tab.
                     s = two_finger.update(lms, gesture, now, fw / fh) if two_finger else None
@@ -365,8 +385,14 @@ def main() -> int:
                 if worker and show_boxes:
                     for name, score, box in worker.fresh_results():
                         draw_box(frame, name, box, score)
+                if mouth is not None and face_signs and face_signs.current:
+                    cv2.circle(frame, (int(mouth.x * fw), int(mouth.y * fh)), 6, (0, 215, 255), -1, cv2.LINE_AA)
                 banner = None
-                if volume and volume.active:
+                hold = face_signs.progress if (face_signs and commands_on) else 0.0
+                if 0 < hold < 1:
+                    what = "mute sound" if face_signs.current == FINGER_ON_LIPS else "mute microphone"
+                    banner = (f"hold to {what}  {'|' * int(hold * 20)}", (0, 140, 255))
+                elif volume and volume.active:
                     banner = (f"VOLUME {volume.level * volume.presses_per_step * 2:+d}%   move up = louder, down = quieter", (200, 80, 200))
                 elif zoom and zoom.active:
                     banner = (f"ZOOM {zoom.level:+d}   pull apart = in, together = out", ORANGE)

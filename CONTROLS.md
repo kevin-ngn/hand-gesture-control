@@ -28,11 +28,17 @@ If your hand leaves the camera for 3 seconds while it's open, it switches automa
 | Up | Task View (Win + Tab) |
 | Down | Show desktop (Win + D) |
 
+## Mute signs (face in view, hold about half a second)
+
+| Sign | What happens |
+|---|---|
+| 🤫 **Index finger up against your lips** ("shh") | Sound mute / unmute |
+| ✋ **Flat hand covering your mouth** | Microphone mute / unmute (all apps). Banner shows MIC OFF / MIC ON |
+
 ## Hold gestures (fire once per hold)
 
 | Gesture | What happens |
 |---|---|
-| ✊ **Fist, then open your hand** (within 1 second) | Mute / unmute |
 | 🤘 index + pinky | Play / pause |
 
 ## Identification boxes & pin (in `tracker.py` and the viewer)

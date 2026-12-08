@@ -48,9 +48,9 @@
     "hold_frames": 5
   },
 
-  "fist_then_open": {
+  "face_signs": {
     "enabled": true,
-    "max_gap_seconds": 1.0
+    "hold_seconds": 0.4
   },
 
   "mouse_control": {
@@ -62,7 +62,8 @@
   },
 
   "actions": {
-    "fist_then_open":   {"type": "key", "key": "volumemute"},
+    "finger_on_lips":   {"type": "key", "key": "volumemute"},
+    "hand_over_mouth":  {"type": "mic_mute"},
     "rock":             {"type": "key", "key": "playpause"},
     "thumbs_up":        {"type": "none"},
     "thumbs_down":      {"type": "none"},

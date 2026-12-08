@@ -1,5 +1,5 @@
 """Gesture controls that need more than "hold a pose": swipes, two-hand zoom,
-the Alt-Tab toggle, smooth scrolling and the fist -> open hand sequence.
+the Alt-Tab toggle, smooth scrolling and the pinch volume slider.
 
     two-finger swipe   ✌️ flick up/down -> scroll, left/right -> next/previous window
                        while Alt-Tab is open
@@ -7,7 +7,7 @@ the Alt-Tab toggle, smooth scrolling and the fist -> open hand sequence.
                        push together = zoom out
     Alt-Tab toggle     3 fingers opens the switcher (Alt stays held), 3 fingers again
                        switches to the selected window
-    fist -> open hand  e.g. toggle mute
+    pinch volume       pinch thumb+index on one hand, move up = louder
 """
 
 from __future__ import annotations
@@ -271,36 +271,6 @@ class AltTabToggle:
             self.close(runner)
             return "alt-tab: closed (hand left)"
         return None
-
-
-class FistThenOpen:
-    """Fires when a fist is followed quickly by an open hand."""
-
-    def __init__(self, min_fist_frames=3, min_open_frames=3, max_gap_s=1.0):
-        self.min_fist_frames = min_fist_frames
-        self.min_open_frames = min_open_frames
-        self.max_gap_s = max_gap_s
-        self._fist_run = 0
-        self._open_run = 0
-        self._fist_seen_at: float | None = None
-
-    def update(self, gesture, now=None) -> bool:
-        now = _now(now)
-        if gesture == "fist":
-            self._fist_run += 1
-            if self._fist_run >= self.min_fist_frames:
-                self._fist_seen_at = now
-        else:
-            self._fist_run = 0
-        self._open_run = self._open_run + 1 if gesture == "open_palm" else 0
-        if (
-            self._open_run == self.min_open_frames
-            and self._fist_seen_at is not None
-            and now - self._fist_seen_at <= self.max_gap_s
-        ):
-            self._fist_seen_at = None
-            return True
-        return False
 
 
 class PinchVolume:

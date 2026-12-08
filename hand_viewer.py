@@ -54,6 +54,17 @@ TIPS = {"thumb": 4, "index": 8, "middle": 12, "ring": 16, "pinky": 20}
 
 
 
+def hand_side(handed, mirrored: bool = True) -> str:
+    """'Left' or 'Right' as the person sees their own hand.
+
+    MediaPipe's handedness label comes out swapped for our mirrored picture,
+    so it's flipped here (and flipped back when the view isn't mirrored)."""
+    side = handed[0].category_name
+    if mirrored:
+        side = "Left" if side == "Right" else "Right"
+    return side
+
+
 def draw_hand(frame, lms, show_numbers: bool) -> list[tuple[int, int]]:
     h, w = frame.shape[:2]
     pts = [(int(p.x * w), int(p.y * h)) for p in lms]
@@ -202,9 +213,7 @@ def main() -> int:
             seen = set()
             for lms, handed in zip(result.hand_landmarks, result.handedness):
                 cat = handed[0]
-                side = cat.category_name
-                if not mirror:  # MediaPipe assumes a mirrored (selfie) image
-                    side = "Left" if side == "Right" else "Right"
+                side = hand_side(handed, mirror)
                 pts = draw_hand(frame, lms, show_numbers)
                 if show_boxes:
                     draw_box(frame, f"hand ({side})", hand_box(lms, fw, fh), None, "hand")

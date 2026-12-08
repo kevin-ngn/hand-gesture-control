@@ -39,7 +39,7 @@ from gestures import INDEX_TIP, GestureStabilizer, classify, hand_size
 from camera import CameraStream, detection_image, raise_process_priority
 from detectors import DetectionWorker, draw_box, hand_box, set_window_on_top
 from hand_model import create_landmarker
-from hand_viewer import draw_hand, draw_status, label
+from hand_viewer import draw_hand, draw_status, hand_side, label
 
 HERE = Path(__file__).resolve().parent
 
@@ -361,7 +361,7 @@ def main() -> int:
                 for hand, handed in zip(hands, result.handedness):
                     draw_hand(frame, hand, show_numbers)
                     if show_boxes:
-                        draw_box(frame, f"hand ({handed[0].category_name})", hand_box(hand, fw, fh), None, "hand")
+                        draw_box(frame, f"hand ({hand_side(handed)})", hand_box(hand, fw, fh), None, "hand")
                 if worker and show_boxes:
                     for name, score, box in worker.fresh_results():
                         draw_box(frame, name, box, score)

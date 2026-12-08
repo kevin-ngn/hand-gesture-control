@@ -44,7 +44,7 @@ If your hand leaves the camera for 3 seconds while it's open, it switches automa
 | `e` | Register **you** as ADMIN: look at the camera alone for ~2 seconds |
 | `x` | Forget the ADMIN face |
 
-Boxes: **hand (Left/Right)** green · **cell phone** blue · **earring** gold ·
+Boxes: **hand (Left/Right)** blue · **cell phone** purple · **earring** gold ·
 **ADMIN** thick red (you) · **person** grey (anyone else). Boxes update a few times a second.
 Your registered face is shared by both apps. `--no-boxes` starts without boxes (saves CPU).
 

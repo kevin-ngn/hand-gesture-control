@@ -37,8 +37,8 @@ FACE_REC = (MODELS / "face_recognition_sface_2021dec.onnx",
 
 # BGR colours per label
 COLOURS = {
-    "hand": (60, 200, 60),
-    "cell phone": (255, 200, 0),
+    "hand": (255, 150, 40),
+    "cell phone": (200, 80, 200),
     "earring": (0, 215, 255),
     "ADMIN": (40, 40, 255),
     "person": (180, 180, 180),

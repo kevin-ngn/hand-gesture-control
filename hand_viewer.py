@@ -39,17 +39,18 @@ from hand_model import create_landmarker
 HERE = Path(__file__).resolve().parent
 WINDOW = "Hand Tracker"
 
-# BGR colours, one per finger (like the classic MediaPipe drawing).
+# BGR colours: the whole hand is drawn in blue.
+HAND_BLUE = (255, 150, 40)
 FINGERS = {
-    "thumb":  ([1, 2, 3, 4],     (0, 140, 255)),   # orange
-    "index":  ([5, 6, 7, 8],     (0, 220, 255)),   # yellow
-    "middle": ([9, 10, 11, 12],  (60, 200, 60)),   # green
-    "ring":   ([13, 14, 15, 16], (230, 140, 30)),  # blue
-    "pinky":  ([17, 18, 19, 20], (200, 80, 200)),  # purple
+    "thumb":  ([1, 2, 3, 4],     HAND_BLUE),
+    "index":  ([5, 6, 7, 8],     HAND_BLUE),
+    "middle": ([9, 10, 11, 12],  HAND_BLUE),
+    "ring":   ([13, 14, 15, 16], HAND_BLUE),
+    "pinky":  ([17, 18, 19, 20], HAND_BLUE),
 }
 PALM = [(0, 1), (0, 5), (5, 9), (9, 13), (13, 17), (0, 17)]
-PALM_COLOUR = (200, 200, 200)
-WRIST_COLOUR = (60, 60, 230)
+PALM_COLOUR = (240, 200, 140)  # lighter blue
+WRIST_COLOUR = (200, 90, 20)   # darker blue
 TIPS = {"thumb": 4, "index": 8, "middle": 12, "ring": 16, "pinky": 20}
 
 

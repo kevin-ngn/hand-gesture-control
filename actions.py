@@ -55,50 +55,6 @@ def send_windows_appcommand(key: str) -> bool:
         return False
 
 
-APPCOMMAND_MICROPHONE_VOLUME_MUTE = 24
-
-
-def toggle_windows_microphone() -> bool | None:
-    """Mute / unmute the default microphone(s) for every app. Returns the new state
-    (True = muted), or None if it can't be read (then the result is unknown)."""
-    if sys.platform != "win32":
-        return None
-    try:
-        import comtypes
-        from pycaw.api.endpointvolume import IAudioEndpointVolume
-        from pycaw.api.mmdeviceapi import IMMDeviceEnumerator
-        from pycaw.constants import CLSID_MMDeviceEnumerator
-    except ImportError:
-        # pycaw missing: ask Windows via an app command (works on some PCs only).
-        user32 = __import__("ctypes").windll.user32
-        hwnd = user32.FindWindowW("Shell_TrayWnd", None) or user32.GetForegroundWindow()
-        user32.SendMessageW(hwnd, WM_APPCOMMAND, hwnd, APPCOMMAND_MICROPHONE_VOLUME_MUTE << 16)
-        print("Tip: py -3.12 -m pip install pycaw  makes microphone mute reliable.")
-        return None
-
-    comtypes.CoInitialize()
-    enum = comtypes.CoCreateInstance(CLSID_MMDeviceEnumerator, IMMDeviceEnumerator, comtypes.CLSCTX_INPROC_SERVER)
-    # Apps may record from the "default" or the "communications" mic; mute both if they differ.
-    endpoints, seen = [], set()
-    for role in (0, 2):  # eConsole, eCommunications
-        try:
-            dev = enum.GetDefaultAudioEndpoint(1, role)  # 1 = eCapture
-        except Exception:
-            continue
-        dev_id = dev.GetId()
-        if dev_id in seen:
-            continue
-        seen.add(dev_id)
-        iface = dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None)
-        endpoints.append(iface.QueryInterface(IAudioEndpointVolume))
-    if not endpoints:
-        raise RuntimeError("no microphone found")
-    muted = not bool(endpoints[0].GetMute())
-    for ep in endpoints:
-        ep.SetMute(muted, None)
-    return muted
-
-
 class ActionRunner:
     def __init__(self, dry_run: bool = False):
         self.dry_run = dry_run
@@ -199,7 +155,9 @@ class ActionRunner:
         g = self._gui
         if kind == "mic_mute":
             try:
-                self.mic_muted = toggle_windows_microphone()
+                from mic import MIC
+
+                self.mic_muted = MIC.toggle()
             except Exception as e:  # e.g. no microphone plugged in
                 self.mic_muted = None
                 return f"{name}: mic mute failed ({e})"

@@ -4,7 +4,8 @@ Usage:
     python tracker.py                 # run with config.json
     python tracker.py --dry-run       # recognise gestures but only print commands
     python tracker.py --mouse         # also control the mouse pointer with your finger
-    python tracker.py --no-boxes      # skip phone / earring / face boxes (saves CPU)
+    python tracker.py --no-boxes      # skip phone / earring boxes (saves CPU)
+    python tracker.py --anyone        # let anyone give commands, not only the admin
     python tracker.py --config my.json --camera 1
 
 Keys in the window:
@@ -36,8 +37,9 @@ from controls import (
 )
 from gestures import INDEX_TIP, GestureStabilizer, classify, hand_size
 from camera import CameraStream, detection_image, raise_process_priority
-from detectors import DetectionWorker, draw_box, hand_box, set_window_on_top
+from detectors import AdminGate, DetectionWorker, draw_box, hand_box, set_window_on_top
 from hand_model import create_landmarker
+from mic import MicPopup, MicWatcher
 from signs import FINGER_ON_LIPS, FaceSignDetector, MouthFinder, face_sign, near_face
 from hand_viewer import draw_hand, draw_status, hand_side, label
 
@@ -105,16 +107,19 @@ def draw_key_help(frame) -> None:
     label(frame, text, (w - tw - 14, h - 12), 0.45, (180, 180, 180))
 
 
-def draw_hud(frame, gesture, banner, commands_on, log, fps, cam_fps, dry_run):
+def draw_hud(frame, gesture, banner, commands_on, log, fps, cam_fps, dry_run, locked=None):
     h, w = frame.shape[:2]
     overlay = frame.copy()
     cv2.rectangle(overlay, (0, 0), (w, 44), (20, 20, 20), -1)
     cv2.addWeighted(overlay, 0.65, frame, 0.35, 0, frame)
 
     state = "COMMANDS ON" if commands_on else "COMMANDS OFF (press c)"
-    if dry_run and commands_on:
+    colour = (120, 255, 120) if commands_on else (80, 80, 255)
+    if commands_on and locked:
+        state, colour = f"LOCKED: {locked}", (0, 165, 255)
+    elif dry_run and commands_on:
         state += " - dry run"
-    label(frame, state, (12, 29), 0.65, (120, 255, 120) if commands_on else (80, 80, 255), 2)
+    label(frame, state, (12, 29), 0.65, colour, 2)
     state_w = cv2.getTextSize(state, cv2.FONT_HERSHEY_SIMPLEX, 0.65, 2)[0][0]
     label(frame, f"gesture: {gesture or '-'}", (max(int(w * 0.42), state_w + 40), 29), 0.65)
     # Camera = frames the webcam delivers; tracking = frames the app processes.
@@ -138,7 +143,8 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="only print commands, don't run them")
     ap.add_argument("--mouse", action="store_true", help="enable mouse control")
     ap.add_argument("--no-preview", action="store_true", help="don't show the camera window")
-    ap.add_argument("--no-boxes", action="store_true", help="don't load the phone / earring / face detectors")
+    ap.add_argument("--no-boxes", action="store_true", help="don't search for phones / earrings")
+    ap.add_argument("--anyone", action="store_true", help="anyone's hands can give commands (no admin lock)")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -213,18 +219,33 @@ def main() -> int:
     detect_width = cfg.get("detect_width", 640)
     window_width = cfg.get("window_width", 1280)
     window_name = "Hand Gesture Control"
+    # Mic popup: shows whenever the microphone is muted / unmuted (by a sign or any other way).
+    mic_popup, mic_watch = None, None
+    if cfg.get("mic_popup", {}).get("enabled", True):
+        mic_popup = MicPopup(cfg.get("mic_popup", {}).get("seconds", 1.6))
+        mic_watch = MicWatcher()
+
     if not args.no_preview:
         cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)  # drag the edges to resize
         cv2.resizeWindow(window_name, window_width, int(window_width * cam_h / max(cam_w, 1)))
 
-    # Identification boxes (hands, phone, earrings, faces with ADMIN) run in a background thread.
+    # Faces (ADMIN / person) and object boxes (phone, earrings) run in a background thread.
+    # Faces are always checked when only the admin may give commands.
+    admin_only = cfg.get("admin_only", True) and not args.anyone
+    want_objects = (cfg.get("identification_boxes", {}).get("enabled", True)
+                    and not (args.no_boxes or args.no_preview))
     worker = None
-    if cfg.get("identification_boxes", {}).get("enabled", True) and not (args.no_boxes or args.no_preview):
+    if want_objects or admin_only:
         try:
-            worker = DetectionWorker()
+            worker = DetectionWorker(objects=want_objects)
         except Exception as e:
-            print(f"Identification boxes unavailable: {e}")
-    show_boxes = worker is not None
+            print(f"Face check / boxes unavailable: {e}")
+    show_boxes = worker is not None and not args.no_preview
+    if worker:
+        worker.objects_on = show_boxes
+    admin_gate = AdminGate(cfg.get("admin_memory_seconds", 3.0)) if admin_only else None
+    if admin_only:
+        print("Only the ADMIN face can give commands (run with --anyone to allow everyone).")
 
     landmarker = create_landmarker(num_hands=2)
     commands_on, show_numbers, pinned = True, False, False
@@ -254,7 +275,7 @@ def main() -> int:
                 break
             frame = cv2.flip(frame, 1)  # mirror, so moving right looks like right
             fh, fw = frame.shape[:2]
-            if worker and show_boxes:
+            if worker:
                 worker.submit(frame.copy())  # clean copy: we draw on `frame` below
             ts = max(int((time.monotonic() - start) * 1000), last_ts + 1)
             last_ts = ts
@@ -264,16 +285,22 @@ def main() -> int:
             result = landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
 
             hands = list(result.hand_landmarks)
-            # One-hand gestures use the biggest (closest) hand in view.
-            lms = max(hands, key=hand_size) if hands else None
-            gesture = classify(lms, pinch_threshold) if lms else None
             now = time.monotonic()
+            # Only the admin's hands give commands (others are still drawn).
+            locked = None
+            if admin_gate:
+                hands_cmd, locked = admin_gate.update(worker, hands, fw, fh, now)
+            else:
+                hands_cmd = hands
+            # One-hand gestures use the biggest (closest) hand that may give commands.
+            lms = max(hands_cmd, key=hand_size) if hands_cmd else None
+            gesture = classify(lms, pinch_threshold) if lms else None
             mouth = mouth_finder.update(small, now) if (mouth_finder and hands) else None
 
             if commands_on:
                 zooming = False
                 if zoom:
-                    zooming, ev = zoom.update(hands, runner, aspect=fw / fh)
+                    zooming, ev = zoom.update(hands_cmd, runner, aspect=fw / fh)
                     if ev:
                         add_log(f"zoom {'started' if ev == 'start' else 'ended'}")
                         if ev == "stop":
@@ -285,7 +312,7 @@ def main() -> int:
                     if zooming:
                         volume.stop()
                     else:
-                        adjusting_volume, ev = volume.update(hands, runner)
+                        adjusting_volume, ev = volume.update(hands_cmd, runner)
                         if ev:
                             add_log(f"volume {'started' if ev == 'start' else 'ended'}")
                             if ev == "stop":
@@ -316,6 +343,10 @@ def main() -> int:
                             else:
                                 state = {True: "MIC OFF", False: "MIC ON"}.get(runner.mic_muted, "MIC MUTE / UNMUTE")
                                 flash = (state, (40, 40, 200) if runner.mic_muted else (90, 90, 90), now + 1.2)
+                                if mic_popup and not args.dry_run:
+                                    mic_popup.show(runner.mic_muted)
+                                    if mic_watch and runner.mic_muted is not None:
+                                        mic_watch.state = runner.mic_muted  # already shown
 
                     # Two-finger swipes: up/down scroll; left/right move in Alt-Tab.
                     s = two_finger.update(lms, gesture, now, fw / fh) if two_finger else None
@@ -372,6 +403,14 @@ def main() -> int:
 
                 scroller.update(runner)
 
+            # Mic muted / unmuted some other way (headset button, Windows, another app).
+            if mic_watch:
+                changed = mic_watch.update(now)
+                if changed is not None and mic_popup:
+                    mic_popup.show(changed)
+            if mic_popup:
+                mic_popup.update()
+
             dt = now - prev_t
             prev_t = now
             if dt > 0:
@@ -400,7 +439,7 @@ def main() -> int:
                     banner = (flash[0], flash[1])
                 elif alt_tab and alt_tab.is_open:
                     banner = (f"ALT-TAB  window {alt_tab.position}   swipe left/right, 3 fingers to switch", BLUE)
-                draw_hud(frame, gesture, banner, commands_on, log, fps, cap.fps, args.dry_run)
+                draw_hud(frame, gesture, banner, commands_on, log, fps, cap.fps, args.dry_run, locked)
                 draw_status(frame, pinned, show_boxes, worker, top=110)  # below the top bar and banner
                 draw_key_help(frame)
                 if commands_on:
@@ -425,6 +464,7 @@ def main() -> int:
                     add_log("pinned on top" if pinned else "unpinned")
                 elif key == ord("b") and worker:
                     show_boxes = not show_boxes
+                    worker.objects_on = show_boxes
                 elif key == ord("e") and worker and worker.faces:
                     worker.enroll()
                     show_boxes = True
@@ -437,6 +477,8 @@ def main() -> int:
         release_everything()
         if worker:
             worker.stop()
+        if mic_popup:
+            mic_popup.close()
         cap.release()
         landmarker.close()
         cv2.destroyAllWindows()

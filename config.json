@@ -10,8 +10,16 @@
   "cooldown_seconds": 1.0,
   "pinch_threshold": 0.3,
 
+  "admin_only": true,
+  "admin_memory_seconds": 3,
+
   "identification_boxes": {
     "enabled": true
+  },
+
+  "mic_popup": {
+    "enabled": true,
+    "seconds": 1.6
   },
 
   "two_finger_swipe": {

@@ -84,6 +84,14 @@ Notes:
   detector. Hold the sign for about half a second (an orange "hold to mute" bar fills up);
   it fires once, so take your hand away before doing it again. Open-palm swipes are paused
   while your hand is up by your face, so reaching for your mouth doesn't swipe.
+- **Only the ADMIN gives commands.** The app checks faces all the time; commands only work
+  while your registered face is in view (it remembers you for 3 seconds, e.g. while your
+  hand covers your mouth). If other people are in view, only the hands nearest your face
+  count. The top bar shows **LOCKED: ...** with the reason otherwise. Register with `e`;
+  start with `--anyone` (or set `"admin_only": false`) to let everyone use it.
+- A **microphone popup** appears at the bottom of the screen whenever the mic is muted or
+  unmuted, by the sign or any other way (headset button, Windows, another app). It stays on
+  top, doesn't take focus and clicks go through it. `mic_popup.enabled: false` turns it off.
 - Mic mute needs `pycaw` (it's in requirements.txt): `py -3.12 -m pip install pycaw`. It mutes
   your default microphone in Windows, so Discord, Teams, Zoom, etc. all stop hearing you.
   The banner shows **MIC OFF** / **MIC ON**.

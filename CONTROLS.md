@@ -2,6 +2,9 @@
 
 Run `py -3.12 tracker.py`. Every gesture is mirrored like a mirror: your right is the screen's right.
 
+**Only the ADMIN (your registered face) can give commands.** Your face must be in view;
+others' hands are ignored. The top bar says LOCKED when it isn't you. `--anyone` turns this off.
+
 ## Moving controls (follow your hand)
 
 | Control | How to do it | What happens |
@@ -33,7 +36,7 @@ If your hand leaves the camera for 3 seconds while it's open, it switches automa
 | Sign | What happens |
 |---|---|
 | 🤫 **Index finger up against your lips** ("shh") | Sound mute / unmute |
-| ✋ **Flat hand covering your mouth** | Microphone mute / unmute (all apps). Banner shows MIC OFF / MIC ON |
+| ✋ **Flat hand covering your mouth** | Microphone mute / unmute (all apps). A popup shows **Microphone off / on** |
 
 ## Hold gestures (fire once per hold)
 

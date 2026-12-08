@@ -195,6 +195,8 @@ class DetectionWorker:
         self.objects = ObjectDetector() if objects else None
         self.faces = FaceIdentifier() if faces else None
         self._results: dict[str, tuple[float, list]] = {}
+        self.objects_on = True  # phone / earring search; faces always run (admin check)
+        self.min_interval = 0.1  # don't spin faster than this: leave CPU for hand tracking
         self.rate = 0.0  # detections per second
         self._frame = None
         self._enroll = 0
@@ -226,6 +228,7 @@ class DetectionWorker:
                 frame, self._frame = self._frame, None
             if frame is None:
                 continue
+            started = time.monotonic()
             try:
                 faces = []
                 if self.faces:
@@ -243,7 +246,7 @@ class DetectionWorker:
                             self._enroll = 0
                     faces = self.faces.detect(frame)
                     self._store("faces", faces)
-                if self.objects:
+                if self.objects and self.objects_on:
                     if cycle % 2 == 0 or not faces:
                         # Whole picture: phones.
                         self._store("objects", self.objects.detect(frame, only={"cell phone"}))
@@ -259,6 +262,9 @@ class DetectionWorker:
                 cycle += 1
             except Exception as e:  # never kill the viewer because of a detector hiccup
                 print("detector error:", e)
+            spare = self.min_interval - (time.monotonic() - started)
+            if spare > 0:
+                time.sleep(spare)
             now = time.monotonic()
             if now > last:
                 self.rate = self.rate * 0.8 + (1 / (now - last)) * 0.2 if self.rate else 1 / (now - last)
@@ -266,6 +272,10 @@ class DetectionWorker:
 
     def _store(self, kind: str, res) -> None:
         self._results[kind] = (time.monotonic(), res)
+
+    def latest(self, kind: str) -> tuple[float, list] | None:
+        """(time, results) of the newest pass of one kind ("faces", "objects", "jewelry")."""
+        return self._results.get(kind)
 
     def fresh_results(self, max_age: float | None = None):
         """Recent results only: stale boxes would point at where things *were*.
@@ -284,6 +294,51 @@ class DetectionWorker:
         with self._cv:
             self._cv.notify()
         self._thread.join(timeout=2)
+
+
+class AdminGate:
+    """Only the registered admin may give commands.
+
+    The admin's face has to have been recognised in the last `memory_s` seconds (a hand
+    over your mouth can hide your face for a moment). When other people are in view,
+    only hands closest to the admin's face count, so someone else's hand can't
+    take over.
+    """
+
+    def __init__(self, memory_s: float = 3.0, max_age_s: float = 1.5):
+        self.memory_s = memory_s
+        self.max_age_s = max_age_s
+        self._admin_seen = -1e9
+        self._faces: list = []  # faces from the last pass that recognised the admin
+
+    def update(self, worker, hands, w: int, h: int, now: float | None = None):
+        """Returns (hands allowed to give commands, reason when locked or None)."""
+        now = time.monotonic() if now is None else now
+        if worker is None or worker.faces is None:
+            return [], "face check unavailable"
+        if not worker.faces.has_admin:
+            return [], "no admin registered - press e"
+        res = worker.latest("faces")
+        if res is not None:
+            t, faces = res
+            if now - t <= self.max_age_s and any(f[0] == "ADMIN" for f in faces):
+                self._admin_seen, self._faces = t, faces
+        if now - self._admin_seen > self.memory_s:
+            return [], "admin not in view"
+        if len(self._faces) <= 1:
+            return list(hands), None
+        return [lms for lms in hands if self._owner(lms, w, h) == "ADMIN"], None
+
+    def _owner(self, lms, w: int, h: int) -> str:
+        """Label of the face this hand most likely belongs to (closest, in face widths)."""
+        wx, wy = lms[0].x * w, lms[0].y * h
+        best, best_d = "person", float("inf")
+        for name, _, (x1, y1, x2, y2) in self._faces:
+            fw = max(x2 - x1, 1)
+            d = ((wx - (x1 + x2) / 2) ** 2 + (wy - (y1 + y2) / 2) ** 2) ** 0.5 / fw
+            if d < best_d:
+                best, best_d = name, d
+        return best
 
 
 def hand_box(lms, w: int, h: int, pad: float = 0.12) -> tuple[int, int, int, int]:

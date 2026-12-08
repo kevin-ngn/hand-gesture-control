@@ -69,7 +69,7 @@ The full list is in [CONTROLS.md](CONTROLS.md).
 | **Volume** | Pinch thumb + index on **one hand**, then move it up (louder) or down (quieter), about 10% per step. Let go to stop. |
 | **Mute sound** | 🤫 Hold your **index finger up against your lips** ("shh"). Toggles mute. |
 | **Mute microphone** | ✋ **Cover your mouth with a flat hand**. Toggles the mic for every app (Windows). |
-| **Open Spotify** | 🤘 index + pinky (hold) |
+| **Open / hide Spotify** | 🤘 index + pinky (hold). Opens Spotify or brings it to the front; if it is already in front, hides it. |
 | **Spotify tracks** | ☝️ Point **left** = previous, **right** = next, **up** = play / pause. Hold ½ s. Only while Spotify is visible on screen. |
 | Open palm swipe left / right | ← / → arrow keys (slides, photos, video) |
 | Open palm swipe up / down | Task View (Win+Tab) / show desktop (Win+D) |

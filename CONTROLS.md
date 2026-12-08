@@ -42,7 +42,7 @@ If your hand leaves the camera for 3 seconds while it's open, it switches automa
 
 | Gesture | What happens |
 |---|---|
-| 🤘 index + pinky ("music" sign) | Open Spotify (or bring it to the front) |
+| 🤘 index + pinky ("music" sign) | Open Spotify (or bring it to the front). If Spotify is already the active window, it hides (minimises) it instead |
 
 ## Spotify (only while a Spotify window is open and visible on screen)
 

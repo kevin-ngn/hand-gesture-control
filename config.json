@@ -77,7 +77,7 @@
   "actions": {
     "finger_on_lips":   {"type": "key", "key": "volumemute"},
     "hand_over_mouth":  {"type": "mic_mute"},
-    "rock":             {"type": "command", "command": "start spotify:"},
+    "rock":             {"type": "spotify_toggle"},
     "thumbs_up":        {"type": "none"},
     "thumbs_down":      {"type": "none"},
 

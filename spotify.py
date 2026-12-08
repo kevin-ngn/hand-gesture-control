@@ -79,26 +79,50 @@ class SpotifyWindow:
         return True
 
 
-def _find_visible_spotify() -> int | None:
+def _exe_of(hwnd) -> str:
+    """Lower-case path of the program that owns a window ("" if unknown)."""
     import ctypes
     from ctypes import wintypes
 
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
-    found: list[int] = []
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(520)
+        size = wintypes.DWORD(len(buf))
+        ok = kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size))
+        return buf.value.lower() if ok else ""
+    finally:
+        kernel32.CloseHandle(h)
 
-    def exe_of(hwnd) -> str:
-        pid = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        h = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if not h:
-            return ""
-        try:
-            buf = ctypes.create_unicode_buffer(520)
-            size = wintypes.DWORD(len(buf))
-            ok = kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size))
-            return buf.value.lower() if ok else ""
-        finally:
-            kernel32.CloseHandle(h)
+
+def toggle_spotify() -> str:
+    """Music sign: if Spotify is the active window, minimise it (hide / unfocus);
+    otherwise open it or bring it to the front. Returns what it did."""
+    if sys.platform != "win32":
+        return "spotify: only on Windows"
+    import ctypes
+    import os
+
+    user32 = ctypes.windll.user32
+    fg = user32.GetForegroundWindow()
+    if fg and _exe_of(fg).endswith("\\spotify.exe"):
+        user32.ShowWindow(fg, 6)  # SW_MINIMIZE: hides it and gives focus to the next window
+        return "spotify: hidden"
+    os.startfile("spotify:")  # Spotify opens, or comes to the front if already running
+    return "spotify: opened"
+
+
+def _find_visible_spotify() -> int | None:
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+    exe_of = _exe_of
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def each(hwnd, _):

@@ -41,3 +41,41 @@ def test_not_windows_means_not_visible():
     w = SpotifyWindow()
     w.available = False
     assert not w.visible() and not w.send(NEXT)
+
+
+class _FakeUser32:
+    def __init__(self):
+        self.calls = []
+
+    def GetForegroundWindow(self):
+        return 42
+
+    def ShowWindow(self, hwnd, cmd):
+        self.calls.append(("show", hwnd, cmd))
+
+
+def _fake_windows(monkeypatch, foreground_exe):
+    import ctypes
+    import os
+
+    import spotify
+
+    user32 = _FakeUser32()
+    opened = []
+    monkeypatch.setattr(spotify.sys, "platform", "win32")
+    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(user32=user32), raising=False)
+    monkeypatch.setattr(spotify, "_exe_of", lambda hwnd: foreground_exe)
+    monkeypatch.setattr(os, "startfile", lambda target: opened.append(target), raising=False)
+    return spotify, user32, opened
+
+
+def test_music_sign_hides_spotify_when_in_front(monkeypatch):
+    spotify, user32, opened = _fake_windows(monkeypatch, r"c:\users\me\appdata\roaming\spotify\spotify.exe")
+    assert spotify.toggle_spotify() == "spotify: hidden"
+    assert user32.calls == [("show", 42, 6)] and opened == []
+
+
+def test_music_sign_opens_spotify_otherwise(monkeypatch):
+    spotify, user32, opened = _fake_windows(monkeypatch, r"c:\program files\google\chrome\chrome.exe")
+    assert spotify.toggle_spotify() == "spotify: opened"
+    assert opened == ["spotify:"] and user32.calls == []

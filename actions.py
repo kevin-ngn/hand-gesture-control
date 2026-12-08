@@ -9,6 +9,7 @@ Action types (in config.json):
     {"type": "command", "command": "start notepad"}     run a shell command
     {"type": "print",   "text": "anything"}             just log (good for testing)
     {"type": "mic_mute"}                                mute / unmute the microphone (Windows)
+    {"type": "spotify_toggle"}                          open Spotify, or hide it if it's in front
 
 Key names are pyautogui names, e.g. volumeup, volumedown, volumemute,
 playpause, nexttrack, prevtrack, left, right, space, enter, esc, f5, win, command.
@@ -153,6 +154,15 @@ class ActionRunner:
             return desc
 
         g = self._gui
+        if kind == "spotify_toggle":
+            from spotify import toggle_spotify
+
+            try:
+                desc = f"{name}: {toggle_spotify()}"
+            except Exception as e:  # e.g. Spotify not installed
+                desc = f"{name}: couldn't open Spotify ({e})"
+            print(desc)
+            return desc
         if kind == "mic_mute":
             try:
                 from mic import MIC

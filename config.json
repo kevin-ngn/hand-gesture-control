@@ -23,20 +23,21 @@
     "seconds": 1.6
   },
 
-  "two_finger_swipe": {
+  "two_finger_drag": {
     "enabled": true,
     "gesture": "peace",
-    "min_hand_lengths": 0.6,
-    "window_seconds": 0.6,
-    "scroll_notches": 6,
-    "natural_scrolling": true
+    "hold_seconds": 0.2,
+    "scroll_notches_per_hand_length": 10,
+    "natural_scrolling": true,
+    "momentum": true,
+    "step_hand_lengths": 0.5
   },
 
   "palm_swipe": {
     "enabled": true,
     "gestures": ["open_palm", "four"],
-    "min_hand_lengths": 1.0,
-    "window_seconds": 0.6
+    "hold_seconds": 0.3,
+    "min_hand_lengths": 0.8
   },
 
   "alt_tab": {

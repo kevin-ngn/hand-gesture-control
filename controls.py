@@ -64,108 +64,234 @@ def wrist(lms) -> tuple[float, float]:
     return lms[0].x, lms[0].y
 
 
-class SwipeTracker:
-    """Detects swipes while the hand holds one of `gestures`.
+class MainHand:
+    """Which hand one-hand gestures follow: the biggest, but once chosen it sticks to the
+    same hand (nearest to where it was) so two similar hands don't swap every frame."""
 
-    - Distances are in **hand lengths** (wrist to middle knuckle), with the image's
-      aspect ratio corrected, so left/right needs the same movement as up/down and it
-      doesn't matter how close you sit to the camera.
-    - Built to survive fast flicks: once the pose is seen, keeps following the hand for
-      `grace_s` seconds even if the pose is misread or the hand briefly vanishes.
-    - Ignores the "return stroke": after a swipe, the opposite direction is blocked for
-      a moment so bringing your hand back doesn't trigger the reverse command.
+    def __init__(self, max_jump: float = 0.15):
+        self.max_jump = max_jump  # frame fraction the wrist may move between frames
+        self._wrist: tuple[float, float] | None = None
+
+    def pick(self, hands, size_fn):
+        if not hands:
+            self._wrist = None
+            return None
+        best = max(hands, key=size_fn)
+        if self._wrist is not None:
+            near = min(hands, key=lambda h: math.dist((h[0].x, h[0].y), self._wrist))
+            # Stay with the same hand unless another is clearly (1.5x) bigger.
+            if (math.dist((near[0].x, near[0].y), self._wrist) < self.max_jump
+                    and size_fn(best) < 1.5 * size_fn(near)):
+                best = near
+        self._wrist = (best[0].x, best[0].y)
+        return best
+
+
+class DragTracker:
+    """Grab-and-drag with a hand pose (✌️ for scrolling, open palm for swipes).
+
+    1. Make the pose and hold it still for `hold_s`: that "grabs". Nothing happens before
+       that, so passing through the pose by accident does nothing.
+    2. Move: the first `dead_zone` of movement picks the axis (left/right or up/down)
+       and the drag stays on that axis, so a wobbly or diagonal hand can't flip it.
+    3. Drop the pose (for longer than `grace_s`) to let go.
+
+    Movement is in **hand lengths** (wrist to middle knuckle, frozen when you grab, so
+    the hand looking bigger or smaller isn't mistaken for movement), with the image's
+    aspect ratio corrected. Frames where the hand is lost are skipped instead of
+    being read as a jump.
     """
 
-    def __init__(
-        self,
-        gestures,
-        point_fn=two_fingertips,
-        min_hand_lengths=0.6,
-        window_s=0.6,
-        grace_s=0.35,
-        repeat_gap_s=0.3,
-        opposite_gap_s=0.8,
-    ):
+    def __init__(self, gestures, point_fn=knuckles, hold_s=0.2, still_hand_lengths=0.15,
+                 dead_zone=0.15, axis_ratio=1.3, grace_s=0.25, max_jump=0.6):
         self.gestures = set(gestures)
         self.point_fn = point_fn
-        self.min_hand_lengths = min_hand_lengths
-        self.detector = SwipeDetector(min_hand_lengths, window_s, min_points=2)
+        self.hold_s = hold_s
+        self.still = still_hand_lengths
+        self.dead_zone = dead_zone
+        self.axis_ratio = axis_ratio
         self.grace_s = grace_s
-        self.repeat_gap_s = repeat_gap_s
-        self.opposite_gap_s = opposite_gap_s
-        self._armed_until = -1.0
+        self.max_jump = max_jump
         self._suppressed_until = -1.0
-        self._last: tuple[str, float] | None = None
-        self._hand = _Smooth(0.7)
-
-    @property
-    def armed(self) -> bool:
-        return bool(self.detector.history)
-
-    @property
-    def progress(self) -> dict[str, float]:
-        return self.detector.progress
+        self.release_velocity = 0.0  # along the axis, hand lengths / s, at the last let-go
+        self.released_axis: str | None = None
+        self.reset()
 
     def reset(self) -> None:
-        self.detector.reset()
-        self._armed_until = -1.0
+        self.engaged = False
+        self.axis: str | None = None  # "x" or "y" once locked
+        self.offset = 0.0  # total movement along the axis since grabbing (+ = right / down)
+        self.fired = False  # free flag for one-shot users (palm swipes)
+        self._since: float | None = None
+        self._hist: list[tuple[float, float, float]] = []
+        self._last: tuple[float, float] | None = None
+        self._moved = [0.0, 0.0]
+        self._seen = -1.0
+        self._trail: list[tuple[float, float]] = []
+        self._unit = 1.0
 
     def suppress(self, seconds: float, now=None) -> None:
-        """Ignore this tracker for a moment (e.g. another swipe type just fired)."""
+        """Ignore this tracker for a moment (and drop any grab)."""
         self._suppressed_until = _now(now) + seconds
         self.reset()
 
-    def update(self, lms, gesture, now=None, aspect: float = 1.0) -> str | None:
-        now = _now(now)
-        if now < self._suppressed_until:
-            return None
-        if lms is not None and gesture in self.gestures:
-            self._armed_until = now + self.grace_s
-        elif now > self._armed_until:
-            self.detector.reset()  # pose gone for too long
-            return None
-        if lms is None:
-            return None  # hand blurred away: keep history, wait for it to come back
+    @property
+    def armed(self) -> bool:
+        return self.engaged or self._since is not None
 
-        # Positions in aspect-corrected units (frame heights), so left/right and
-        # up/down are measured alike. The *threshold* scales with the hand's length;
-        # positions are never divided by it (that would turn size jitter into motion).
-        w, m = lms[0], lms[MIDDLE_MCP]
-        size = self._hand(max(math.hypot((w.x - m.x) * aspect, w.y - m.y), 1e-3))
-        self.detector.min_distance = self.min_hand_lengths * size
+    def hold_progress(self, now=None) -> float:
+        """0..1 while holding still to grab."""
+        if self.engaged or self._since is None:
+            return 0.0
+        return min((_now(now) - self._since) / self.hold_s, 1.0)
+
+    def _point(self, lms, aspect):
         x, y = self.point_fn(lms)
-        s = self.detector.update(x * aspect, y, now)
-        if s is None:
-            return None
-        if self._last is not None:
-            last_dir, last_t = self._last
-            if now - last_t < self.repeat_gap_s:
-                return None
-            if s == OPPOSITE[last_dir] and now - last_t < self.opposite_gap_s:
-                return None
-        self._last = (s, now)
-        return s
+        return x * aspect, y
+
+    @staticmethod
+    def _size(lms, aspect):
+        w, m = lms[0], lms[MIDDLE_MCP]
+        return max(math.hypot((w.x - m.x) * aspect, w.y - m.y), 1e-3)
+
+    def _release(self, now) -> None:
+        # Speed over the last ~0.15 s of movement, for a glide after letting go.
+        self.release_velocity = 0.0
+        if self.axis and len(self._trail) >= 2:
+            end = self._trail[-1][0]
+            recent = [p for p in self._trail if end - p[0] <= 0.15]
+            if len(recent) >= 2:
+                self.release_velocity = (recent[-1][1] - recent[0][1]) / max(recent[-1][0] - recent[0][0], 1e-3)
+        self.released_axis = self.axis
+        self.reset()
+
+    def update(self, lms, gesture, now=None, aspect: float = 1.0) -> float:
+        """Returns this frame's movement along the locked axis, in hand lengths."""
+        now = _now(now)
+        self.released_axis = None
+        if now < self._suppressed_until:
+            if self.armed:
+                self.reset()
+            return 0.0
+        pose = lms is not None and gesture in self.gestures
+
+        if not self.engaged:
+            if not pose:
+                self._since, self._hist = None, []
+                return 0.0
+            x, y = self._point(lms, aspect)
+            size = self._size(lms, aspect)
+            if self._since is None:
+                self._since = now
+            self._hist = [h for h in self._hist if now - h[0] <= self.hold_s] + [(now, x, y)]
+            xs, ys = [h[1] for h in self._hist], [h[2] for h in self._hist]
+            still = max(max(xs) - min(xs), max(ys) - min(ys)) / size < self.still
+            if not still:
+                self._since = now  # moving: start the hold over
+                self._hist = [(now, x, y)]
+            elif now - self._since >= self.hold_s:
+                self.engaged, self._unit, self._last, self._seen = True, size, (x, y), now
+                self._trail = [(now, 0.0)]
+            return 0.0
+
+        if pose:
+            self._seen = now
+        elif now - self._seen > self.grace_s:
+            self._release(now)
+            return 0.0
+        if not pose:
+            # Pose misread or hand lost for a moment: stay grabbed, but don't count this
+            # movement (it may be your hand coming back after letting go). Pick the hand
+            # up again from where it is next time the pose is seen.
+            self._last = None
+            return 0.0
+        delta = self._move(lms, aspect)
+        # Every frame with a hand counts for the let-go speed (a pause means no glide).
+        self._trail = [p for p in self._trail if now - p[0] <= 0.3] + [(now, self.offset)]
+        return delta
+
+    def _move(self, lms, aspect) -> float:
+        x, y = self._point(lms, aspect)
+        if self._last is None:
+            self._last = (x, y)
+            return 0.0
+        dx, dy = (x - self._last[0]) / self._unit, (y - self._last[1]) / self._unit
+        self._last = (x, y)
+        if math.hypot(dx, dy) > self.max_jump:  # tracking glitch, not a real movement
+            return 0.0
+
+        if self.axis is None:
+            self._moved[0] += dx
+            self._moved[1] += dy
+            mx, my = self._moved
+            if math.hypot(mx, my) < self.dead_zone:
+                return 0.0
+            if abs(mx) >= self.axis_ratio * abs(my):
+                self.axis = "x"
+            elif abs(my) >= self.axis_ratio * abs(mx):
+                self.axis = "y"
+            elif math.hypot(mx, my) >= 2 * self.dead_zone:
+                self.axis = "x" if abs(mx) > abs(my) else "y"
+            else:
+                return 0.0
+            delta = mx if self.axis == "x" else my
+        else:
+            delta = dx if self.axis == "x" else dy
+        self.offset += delta
+        return delta
 
 
-class SmoothScroller:
-    """Turns a "scroll N notches" request into a short glide over several frames."""
+class Ratchet:
+    """Turns continuous movement into steps: one step per `step` hand lengths."""
 
-    def __init__(self, drain: float = 0.35):
-        self.drain = drain
-        self.pending = 0.0
+    def __init__(self, step: float = 0.5):
+        self.step = step
+        self.acc = 0.0
 
-    def add(self, notches: float) -> None:
-        self.pending += notches
+    def reset(self) -> None:
+        self.acc = 0.0
 
-    def update(self, runner) -> None:
-        if abs(self.pending) < 0.05:
-            self.pending = 0.0
-            return
-        step = self.pending * self.drain
-        if abs(step) < 0.3:  # finish the tail promptly
-            step = math.copysign(min(0.3, abs(self.pending)), self.pending)
-        runner.scroll_notches(step)
-        self.pending -= step
+    def update(self, delta: float) -> int:
+        self.acc += delta
+        steps = 0
+        while self.acc >= self.step:
+            self.acc -= self.step
+            steps += 1
+        while self.acc <= -self.step:
+            self.acc += self.step
+            steps -= 1
+        return steps
+
+
+class Momentum:
+    """After letting go of a fast scroll drag, keep gliding and slow down."""
+
+    def __init__(self, tau_s: float = 0.3, min_speed: float = 1.2):
+        self.tau_s = tau_s
+        self.min_speed = min_speed  # hand lengths / s needed to start a glide
+        self.v = 0.0
+        self._t: float | None = None
+
+    def start(self, velocity: float, now=None) -> None:
+        self.v = velocity if abs(velocity) >= self.min_speed else 0.0
+        self._t = _now(now)
+
+    def stop(self) -> None:
+        self.v = 0.0
+
+    def update(self, now=None) -> float:
+        """Hand lengths of glide for this frame."""
+        now = _now(now)
+        if not self.v or self._t is None:
+            self._t = now
+            return 0.0
+        dt = min(now - self._t, 0.1)
+        self._t = now
+        d = self.v * dt
+        self.v *= math.exp(-dt / self.tau_s)
+        if abs(self.v) < 0.3:
+            self.v = 0.0
+        return d
 
 
 class TwoHandZoom:

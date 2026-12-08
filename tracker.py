@@ -17,6 +17,7 @@ Keys in the window:
 from __future__ import annotations
 
 import argparse
+import math
 import json
 import sys
 import time
@@ -28,12 +29,12 @@ import mediapipe as mp
 from actions import ActionRunner
 from controls import (
     AltTabToggle,
-    SmoothScroller,
-    SwipeTracker,
+    DragTracker,
+    MainHand,
+    Momentum,
+    Ratchet,
     PinchVolume,
     TwoHandZoom,
-    two_fingertips,
-    wrist,
 )
 from gestures import INDEX_TIP, GestureStabilizer, classify, hand_size
 from camera import CameraStream, detection_image, raise_process_priority
@@ -82,10 +83,10 @@ class MouseController:
         self._pos = None
 
 
-def draw_swipe_meter(frame, progress: dict[str, float]) -> None:
-    """Cross-shaped meter: each arm fills toward the edge as a swipe builds up."""
+def draw_swipe_meter(frame, progress: dict[str, float], text: str = "swipe") -> None:
+    """Cross-shaped meter: each arm fills toward the edge as a drag builds up."""
     h, w = frame.shape[:2]
-    cx, cy, arm = w - 110, h - 110, 80
+    cx, cy, arm = w - 110, h - 160, 80
     dirs = {"swipe_right": (1, 0), "swipe_left": (-1, 0), "swipe_down": (0, 1), "swipe_up": (0, -1)}
     overlay = frame.copy()
     cv2.circle(overlay, (cx, cy), arm + 18, (20, 20, 20), -1)
@@ -98,7 +99,28 @@ def draw_swipe_meter(frame, progress: dict[str, float]) -> None:
             colour = (60, 220, 60) if p >= 1.0 else (0, 200, 255)
             tip = (cx + int(ux * arm * p), cy + int(uy * arm * p))
             cv2.line(frame, (cx, cy), tip, colour, 10, cv2.LINE_AA)
-    label(frame, "swipe", (cx - 26, cy + arm + 34), 0.5, (220, 220, 220))
+    tw = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0]
+    label(frame, text, (cx - tw // 2, cy + arm + 34), 0.5, (220, 220, 220))
+
+
+def drag_meter(t: DragTracker, now: float, full: float, ratchet: Ratchet | None = None, text: str = "swipe"):
+    """(progress per direction, caption) for the on-screen meter, or None when idle."""
+    if not t.armed:
+        return None
+    dirs = ("swipe_left", "swipe_right", "swipe_up", "swipe_down")
+    if not t.engaged:
+        h = t.hold_progress(now)
+        return {d: 0.35 * h for d in dirs}, "hold still to grab"
+    if t.axis is None:
+        return {d: 0.35 for d in dirs}, "grabbed - move"
+    neg, pos = ("swipe_left", "swipe_right") if t.axis == "x" else ("swipe_up", "swipe_down")
+    if ratchet is not None:
+        v = ratchet.acc / ratchet.step
+    elif t.fired:
+        v = math.copysign(1.0, t.offset)
+    else:
+        v = t.offset / full
+    return {neg: max(-v, 0.0), pos: max(v, 0.0)}, text
 
 
 def draw_key_help(frame) -> None:
@@ -151,7 +173,7 @@ def main() -> int:
     cfg = load_config(args.config)
     actions_cfg: dict = cfg.get("actions", {})
     mouse_cfg = cfg.get("mouse_control", {})
-    tf_cfg = cfg.get("two_finger_swipe", {})
+    tf_cfg = cfg.get("two_finger_drag", {})
     palm_cfg = cfg.get("palm_swipe", {})
     alt_cfg = cfg.get("alt_tab", {})
     zoom_cfg = cfg.get("two_hand_zoom", {})
@@ -172,20 +194,25 @@ def main() -> int:
     # Volume and zoom need ALL five fingertips together (harder to do by accident).
     full_pinch = cfg.get("full_pinch_threshold", 0.4)
 
+    # ✌️ grab and drag: up/down scrolls with your hand, left/right steps (Alt-Tab).
     two_finger = (
-        SwipeTracker([tf_cfg.get("gesture", "peace")], two_fingertips,
-                     tf_cfg.get("min_hand_lengths", 0.6), tf_cfg.get("window_seconds", 0.6))
+        DragTracker([tf_cfg.get("gesture", "peace")], hold_s=tf_cfg.get("hold_seconds", 0.2))
         if tf_cfg.get("enabled", True) else None
     )
-    scroll_notches = float(tf_cfg.get("scroll_notches", 6))
+    scroll_speed = float(tf_cfg.get("scroll_notches_per_hand_length", 10))
     natural = tf_cfg.get("natural_scrolling", True)
-    scroller = SmoothScroller()
+    side_steps = Ratchet(tf_cfg.get("step_hand_lengths", 0.5))
+    momentum = Momentum() if tf_cfg.get("momentum", True) else None
+    was_grabbed = False
 
+    # 🖐 open palm: grab, then move about a hand length = one swipe (once per grab).
     palm = (
-        SwipeTracker(palm_cfg.get("gestures", ["open_palm", "four"]), wrist,
-                     palm_cfg.get("min_hand_lengths", 1.0), palm_cfg.get("window_seconds", 0.6))
+        DragTracker(palm_cfg.get("gestures", ["open_palm", "four"]), hold_s=palm_cfg.get("hold_seconds", 0.3))
         if palm_cfg.get("enabled", True) else None
     )
+    palm_distance = float(palm_cfg.get("min_hand_lengths", 0.8))
+    meter = None
+    main_hand = MainHand()
     alt_tab = AltTabToggle(alt_cfg.get("auto_close_seconds", 3)) if alt_cfg.get("enabled", True) else None
     alt_gesture = alt_cfg.get("toggle_gesture", "three")
     zoom = TwoHandZoom(zoom_cfg.get("step", 0.08), full_pinch) if zoom_cfg.get("enabled", True) else None
@@ -302,7 +329,7 @@ def main() -> int:
             else:
                 hands_cmd = hands
             # One-hand gestures use the biggest (closest) hand that may give commands.
-            lms = max(hands_cmd, key=hand_size) if hands_cmd else None
+            lms = main_hand.pick(hands_cmd, hand_size)
             gesture = classify(lms, pinch_threshold) if lms else None
             mouth = mouth_finder.update(small, now) if (mouth_finder and hands) else None
 
@@ -343,7 +370,7 @@ def main() -> int:
                     if face_signs:
                         sign = face_sign(lms, mouth, fw / fh)
                         fired = face_signs.update(sign, now)
-                        if palm and (sign or near_face(lms, mouth, fw / fh)):
+                        if palm and (sign or near_face(lms, mouth, fw / fh, radius_faces=1.0)):
                             palm.suppress(0.4, now)  # raising a hand to your mouth isn't a swipe
                         if fired:
                             msg = runner.run(fired, actions_cfg.get(fired))
@@ -378,29 +405,45 @@ def main() -> int:
                                 add_log(f"spotify: {SPOTIFY_LABEL[fired]}")
                             flash = (f"SPOTIFY  {SPOTIFY_LABEL[fired]}", (84, 185, 30), now + 1.0)
 
-                    # Two-finger swipes: up/down scroll; left/right move in Alt-Tab.
-                    s = two_finger.update(lms, gesture, now, fw / fh) if two_finger else None
-                    if s and palm:
-                        palm.suppress(0.6, now)  # a blurred ✌️ can look like an open palm
-                    if s in ("swipe_up", "swipe_down"):
-                        up = s == "swipe_up"
-                        direction = (-1 if up else 1) if natural else (1 if up else -1)
-                        scroller.add(direction * scroll_notches)
-                        flash = (f"SCROLL {'UP' if direction > 0 else 'DOWN'}", GREEN, now + 0.6)
-                    elif s in ("swipe_left", "swipe_right"):
-                        step = 1 if s == "swipe_right" else -1
-                        if alt_tab and alt_tab.is_open:
-                            alt_tab.move(step, runner)
-                            add_log(f"alt-tab: {'next' if step > 0 else 'previous'} window")
-                            flash = ("NEXT >" if step > 0 else "< PREVIOUS", BLUE, now + 0.5)
-                        else:
-                            name = "two_finger_right" if step > 0 else "two_finger_left"
-                            add_log(runner.run(name, actions_cfg.get(name)))
+                    # ✌️ drag: up/down scrolls with the hand, left/right steps (Alt-Tab).
+                    meter = None
+                    if two_finger:
+                        delta = two_finger.update(lms, gesture, now, fw / fh)
+                        if two_finger.engaged and not was_grabbed:
+                            side_steps.reset()
+                            if momentum:
+                                momentum.stop()  # grabbing again stops a glide
+                        was_grabbed = two_finger.engaged
+                        sign_ = 1 if natural else -1  # natural: hand up = page moves up (like a phone)
+                        if two_finger.axis == "y" and delta:
+                            runner.scroll_notches(delta * scroll_speed * sign_)
+                        elif two_finger.axis == "x" and delta:
+                            step = side_steps.update(delta)
+                            for _ in range(abs(step)):
+                                one = 1 if step > 0 else -1
+                                if alt_tab and alt_tab.is_open:
+                                    alt_tab.move(one, runner)
+                                    add_log(f"alt-tab: {'next' if one > 0 else 'previous'} window")
+                                    flash = ("NEXT >" if one > 0 else "< PREVIOUS", BLUE, now + 0.5)
+                                else:
+                                    name = "two_finger_right" if one > 0 else "two_finger_left"
+                                    add_log(runner.run(name, actions_cfg.get(name)))
+                        if momentum and two_finger.released_axis == "y":
+                            momentum.start(two_finger.release_velocity, now)
+                        meter = (drag_meter(two_finger, now, 1.0, side_steps, "next / previous") if two_finger.axis == "x"
+                                 else drag_meter(two_finger, now, 1.0, None, "scrolling"))
 
-                    # Open-palm swipes (also move through Alt-Tab while it's open).
-                    s = palm.update(lms, gesture, now, fw / fh) if palm else None
-                    if s and two_finger:
-                        two_finger.suppress(0.6, now)
+                    # 🖐 Palm swipes: grab, then move ~a hand length (once per grab).
+                    s = None
+                    if palm:
+                        palm.update(lms, gesture, now, fw / fh)
+                        if palm.axis and not palm.fired and abs(palm.offset) >= palm_distance:
+                            palm.fired = True
+                            if palm.axis == "x":
+                                s = "swipe_right" if palm.offset > 0 else "swipe_left"
+                            else:
+                                s = "swipe_down" if palm.offset > 0 else "swipe_up"
+                        meter = meter or drag_meter(palm, now, palm_distance)
                     if s:
                         if alt_tab and alt_tab.is_open and s in ("swipe_left", "swipe_right"):
                             step = 1 if s == "swipe_right" else -1
@@ -431,7 +474,10 @@ def main() -> int:
                             if action and action.get("type") not in (None, "none"):
                                 add_log(runner.run(stable, action))
 
-                scroller.update(runner)
+                if momentum:
+                    glide = momentum.update(now)
+                    if glide:
+                        runner.scroll_notches(glide * scroll_speed * (1 if natural else -1))
 
             # Mic muted / unmuted some other way (headset button, Windows, another app).
             if mic_watch:
@@ -476,11 +522,8 @@ def main() -> int:
                 draw_hud(frame, gesture, banner, commands_on, log, fps, cap.fps, args.dry_run, locked)
                 draw_status(frame, pinned, show_boxes, worker, top=110)  # below the top bar and banner
                 draw_key_help(frame)
-                if commands_on:
-                    for t in (two_finger, palm):
-                        if t is not None and t.armed:
-                            draw_swipe_meter(frame, t.progress)
-                            break
+                if commands_on and meter:
+                    draw_swipe_meter(frame, *meter)
                 cv2.imshow(window_name, frame)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
@@ -488,7 +531,8 @@ def main() -> int:
                 if key == ord("c"):
                     commands_on = not commands_on
                     release_everything()
-                    scroller.pending = 0
+                    if momentum:
+                        momentum.stop()
                     add_log("commands " + ("on" if commands_on else "off"))
                 elif key == ord("n"):
                     show_numbers = not show_numbers

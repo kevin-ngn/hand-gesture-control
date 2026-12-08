@@ -1,4 +1,4 @@
-"""Tests swipes, two-hand zoom, Alt-Tab toggle, smooth scroll and pinch volume."""
+"""Tests drag scrolling / swiping, two-hand zoom, Alt-Tab toggle and pinch volume."""
 import sys
 from pathlib import Path
 
@@ -7,12 +7,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from controls import (  # noqa: E402
     AltTabToggle,
     PinchVolume,
-    SmoothScroller,
-    SwipeTracker,
+    DragTracker,
+    MainHand,
+    Momentum,
+    Ratchet,
     TwoHandZoom,
-    two_fingertips,
 )
-from gestures import full_pinch_ratio  # noqa: E402
+from gestures import full_pinch_ratio, hand_size  # noqa: E402
 from test_gestures import CASES, transform  # noqa: E402
 
 
@@ -55,106 +56,102 @@ def pts(name, at=(0.5, 0.7), scale=1.0):
 FPS = 30
 
 
-def test_two_finger_swipe_up_then_return_is_ignored():
-    t = SwipeTracker(["peace"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
+HL = 0.2  # the synthetic hand is 0.2 frame-heights long (wrist to middle knuckle)
+
+
+def run(t, frames, start=0):
+    """frames: list of (gesture, (x, y) or None). Returns per-frame deltas."""
     out = []
-    frame = 0
-    for y in [0.7] * 3 + [0.7 - k * 0.03 for k in range(1, 9)]:  # fast flick up
-        out.append(t.update(pts("peace", (0.5, y)), "peace", frame / FPS))
-        frame += 1
-    for y in [0.46 + k * 0.03 for k in range(1, 9)]:  # bring the hand back down
-        out.append(t.update(pts("peace", (0.5, y)), "peace", frame / FPS))
-        frame += 1
-    fired = [s for s in out if s]
-    assert fired == ["swipe_up"], fired
+    for k, (g, at) in enumerate(frames):
+        lms = pts(g if g in CASES else "peace", at) if at is not None else None
+        out.append(t.update(lms, g, (start + k) / FPS, aspect=1.0))
+    return out
 
 
-def test_swipe_survives_brief_misclassification():
-    t = SwipeTracker(["peace"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
-    out = []
-    for k in range(10):
-        g = "three" if k == 4 else "peace"  # one blurry frame mid-swipe
-        out.append(t.update(pts("peace", (0.4 + k * 0.03, 0.7)), g, k / FPS))
-    assert "swipe_right" in out
+def still(n, at=(0.5, 0.6), g="peace"):
+    return [(g, at)] * n
 
 
-def wrist_turn(direction, k):
-    """Peace hand rotating about the wrist (fingertips swing, knuckles barely move)."""
-    return [P(x, y) for x, y in transform(CASES["peace"], angle_deg=direction * k * 6, at=(0.5, 0.7))]
+def move(n, a, b, g="peace"):
+    return [(g, (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) for k in range(1, n + 1)]
 
 
-def test_sideways_wrist_flick_is_detected():
-    t = SwipeTracker(["peace"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
-    out = [t.update(wrist_turn(+1, k), "peace", k / FPS) for k in range(8)]
-    assert "swipe_right" in out, out
-    t2 = SwipeTracker(["peace"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
-    out = [t2.update(wrist_turn(-1, k), "peace", k / FPS) for k in range(8)]
-    assert "swipe_left" in out, out
+def test_no_grab_without_holding_still():
+    t = DragTracker(["peace"])
+    out = run(t, move(30, (0.5, 0.8), (0.5, 0.3)))
+    assert not any(out) and not t.engaged
 
 
-def test_fast_flick_with_lost_frames():
-    """Fast flick: hand blurs out (None) and is misread mid-motion, then reappears."""
-    t = SwipeTracker(["peace"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
-    seq = [(0.40, "peace"), (0.41, "peace"), (None, None), (None, None),
-           (None, None), (0.62, "open_palm"), (0.63, "peace")]
-    out = []
-    for k, (x, g) in enumerate(seq):
-        lms = pts("peace", (x, 0.7)) if x is not None else None
-        out.append(t.update(lms, g, k / FPS))
-    assert "swipe_right" in out, out
+def test_drag_up_follows_hand():
+    t = DragTracker(["peace"])
+    out = run(t, still(8) + move(15, (0.5, 0.6), (0.5, 0.3)))
+    assert t.engaged and t.axis == "y"
+    assert abs(sum(out) - (-0.3 / HL)) < 0.05  # moved 1.5 hand lengths up
 
 
-def test_moderate_speed_sweep_counts():
-    """A deliberate half-second sweep also counts, so you don't need to flick fast."""
-    t = SwipeTracker(["peace"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
-    out = [t.update(pts("peace", (0.6 - k * 0.009, 0.7)), "peace", k / FPS) for k in range(18)]
-    assert "swipe_left" in out, out
+def test_slow_drag_works_too():
+    t = DragTracker(["peace"])
+    out = run(t, still(8) + move(90, (0.5, 0.6), (0.5, 0.4)))  # 3 seconds
+    assert abs(sum(out) - (-0.2 / HL)) < 0.05
 
 
-def test_suppress_blocks_other_tracker():
-    t = SwipeTracker(["open_palm"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
-    t.suppress(0.6, now=0)
-    out = [t.update(pts("open_palm", (0.4 + k * 0.05, 0.7)), "open_palm", k / FPS) for k in range(8)]
-    assert not any(out)
+def test_axis_locks_so_wobble_cannot_flip_it():
+    t = DragTracker(["peace"])
+    out = run(t, still(8) + move(10, (0.5, 0.6), (0.5, 0.45)) + move(10, (0.5, 0.45), (0.7, 0.44)))
+    assert t.axis == "y" and abs(sum(out) - (-0.16 / HL)) < 0.05  # sideways part ignored
 
 
-def test_left_right_need_same_movement_as_up_down_on_widescreen():
-    """On a 16:9 image, a sideways flick of the same physical size as a vertical one
-    must be detected just the same (this was the left/right bug)."""
-    aspect = 16 / 9
-    for direction, (dx, dy) in {"swipe_right": (1, 0), "swipe_left": (-1, 0),
-                                "swipe_up": (0, -1), "swipe_down": (0, 1)}.items():
-        t = SwipeTracker(["peace"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
-        out = []
-        for k in range(8):
-            step = 0.02 * k  # physical distance, in frame heights (~0.7 hand lengths total)
-            # Hand drawn with the right shape on a wide image: x squashed by the aspect ratio.
-            lms = [P(0.5 + (p.x - 0.5) / aspect + dx * step / aspect, p.y + dy * step)
-                   for p in pts("peace", (0.5, 0.6))]
-            out.append(t.update(lms, "peace", k / FPS, aspect))
-        assert direction in out, (direction, out)
+def test_hand_coming_back_after_letting_go_does_not_count():
+    t = DragTracker(["peace"])
+    out = run(t, still(8) + move(10, (0.5, 0.6), (0.5, 0.4)) + move(10, (0.5, 0.4), (0.5, 0.6), g="fist"))
+    assert all(d <= 0 for d in out) and not t.engaged
 
 
-def test_windup_before_flick():
-    """A small backswing to the left before flicking right still counts."""
-    t = SwipeTracker(["peace"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
-    xs = [0.5, 0.49, 0.47, 0.46] + [0.46 + k * 0.025 for k in range(1, 7)]
-    out = [t.update(pts("peace", (x, 0.7)), "peace", k / FPS) for k, x in enumerate(xs)]
-    assert "swipe_right" in out, out
+def test_misread_frame_mid_drag_keeps_the_grab():
+    t = DragTracker(["peace"])
+    frames = still(8) + move(5, (0.5, 0.6), (0.5, 0.5)) + [("four", (0.5, 0.48))] + move(5, (0.5, 0.46), (0.5, 0.4))
+    run(t, frames)
+    assert t.engaged and t.axis == "y"
 
 
-def test_slow_drift_is_not_a_swipe():
-    t = SwipeTracker(["peace"], two_fingertips, min_hand_lengths=0.6, window_s=0.6)
-    out = [t.update(pts("peace", (0.5, 0.7 - k * 0.003)), "peace", k / FPS) for k in range(60)]
-    assert not any(out)
+def test_lost_hand_does_not_jump():
+    t = DragTracker(["peace"])
+    out = run(t, still(8) + move(5, (0.5, 0.6), (0.5, 0.5)) + [("peace", None)] * 3 + still(5, (0.5, 0.2)))
+    assert abs(sum(out) - (-0.1 / HL)) < 0.05  # the 0.3 jump while lost isn't counted
 
 
-def test_smooth_scroller_delivers_everything():
-    s, r = SmoothScroller(), FakeRunner()
-    s.add(-6)
-    for _ in range(30):
-        s.update(r)
-    assert abs(r.scrolled + 6) < 0.06 and s.pending == 0
+def test_sideways_drag_and_ratchet_steps():
+    t, r = DragTracker(["peace"]), Ratchet(0.5)
+    steps = [r.update(d) for d in run(t, still(8, (0.4, 0.6)) + move(20, (0.4, 0.6), (0.65, 0.6)))]
+    assert t.axis == "x" and sum(steps) == 2  # 1.25 hand lengths right = 2 steps
+    steps = [r.update(d) for d in run(t, move(20, (0.65, 0.6), (0.4, 0.6)), start=28)]
+    assert sum(steps) == -2  # dragging back while still holding = back
+
+
+def test_fling_glides_but_a_pause_does_not():
+    t = DragTracker(["peace"])
+    run(t, still(8) + move(6, (0.5, 0.6), (0.5, 0.3)) + [("fist", (0.5, 0.3))] * 10)
+    assert t.release_velocity < -3  # fast upward fling
+    t2 = DragTracker(["peace"])
+    run(t2, still(8) + move(6, (0.5, 0.6), (0.5, 0.3)) + still(10, (0.5, 0.3)) + [("fist", (0.5, 0.3))] * 10)
+    assert abs(t2.release_velocity) < 0.5
+
+
+def test_momentum_decays_and_ignores_slow():
+    m = Momentum()
+    m.start(-5.0, now=0)
+    total = sum(m.update(k / FPS) for k in range(1, 60))
+    assert -2.0 < total < -0.5 and m.v == 0
+    m.start(0.5, now=0)
+    assert m.update(0.1) == 0
+
+
+def test_suppress_drops_grab():
+    t = DragTracker(["open_palm"])
+    run(t, still(10, g="open_palm"))
+    assert t.engaged
+    t.suppress(0.5, now=10 / FPS)
+    assert not t.engaged and not any(run(t, move(5, (0.5, 0.6), (0.5, 0.4), g="open_palm"), start=11))
 
 
 # All five fingertips bunched together ("beak"), upright hand, wrist at the origin.
@@ -294,3 +291,15 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("passed", name)
+
+
+def test_main_hand_sticks_to_the_same_hand():
+    m = MainHand()
+    a, b = pts("open_palm", (0.3, 0.7)), pts("open_palm", (0.7, 0.7), scale=1.05)
+    first = m.pick([a, b], hand_size)
+    assert first is b  # biggest to start with
+    a2 = pts("open_palm", (0.3, 0.7), scale=1.1)  # now the other one is a bit bigger
+    b2 = pts("open_palm", (0.72, 0.7))
+    assert m.pick([a2, b2], hand_size) is b2  # but we stay with the same hand
+    a3 = pts("open_palm", (0.3, 0.7), scale=1.8)  # clearly bigger (much closer) wins
+    assert m.pick([a3, b2], hand_size) is a3

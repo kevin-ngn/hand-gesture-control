@@ -63,19 +63,22 @@ The full list is in [CONTROLS.md](CONTROLS.md).
 
 | Command | Gesture |
 |---|---|
-| **Scroll** | ✌️ index + middle finger, quick **flick up or down**. Works like a touchpad: flick up to move down the page. Set `natural_scrolling: false` to reverse it. |
-| **Alt-Tab** | Show **3 fingers** to open the window switcher (Alt stays held). **Flick ✌️ left/right** to move between windows. Show **3 fingers again** to switch. |
+| **Scroll** | ✌️ index + middle finger: **hold still a moment to grab**, then move your hand up / down. The page follows your hand like dragging on a phone, and glides on if you let go mid-movement. Drop the ✌️ to let go. `natural_scrolling: false` reverses it. |
+| **Alt-Tab** | Show **3 fingers** to open the window switcher (Alt stays held). **Grab with ✌️ and move left/right**: every half hand-length is one window. Show **3 fingers again** to switch. |
 | **Zoom** | **Both hands**: pinch all five fingertips together (🤌) on each hand, then **pull your hands apart** to zoom in or **push them together** to zoom out. Let go of either pinch to stop. (Ctrl + wheel: browsers, Office, Explorer, Photos.) |
 | **Volume** | Pinch all five fingertips together (🤌) on **one hand**, then move it up (louder) or down (quieter), about 10% per step. Let go to stop. |
 | **Mute sound** | 🤫 Hold your **index finger up against your lips** ("shh"). Toggles mute. |
 | **Mute microphone** | ✋ **Cover your mouth with a flat hand**. Toggles the mic for every app (Windows). |
 | **Open / hide Spotify** | 🤘 index + pinky (hold). Opens Spotify or brings it to the front; if it is already in front, hides it. |
 | **Spotify tracks** | ☝️ Point **left** = previous, **right** = next, **up** = play / pause. Hold ½ s. Only while Spotify is visible on screen. |
-| Open palm swipe left / right | ← / → arrow keys (slides, photos, video) |
-| Open palm swipe up / down | Task View (Win+Tab) / show desktop (Win+D) |
+| Open palm swipe left / right | 🖐 hold still to grab, then move ~a hand length: ← / → arrow keys (slides, photos, video) |
+| Open palm swipe up / down | Same, up / down: Task View (Win+Tab) / show desktop (Win+D). One swipe per grab. |
 
-A **swipe meter** (bottom-right cross) shows how close your movement is to triggering; an arm turns green when it fires. Swipes should be quick flicks. Bringing your hand back afterwards is ignored, so it won't
-scroll back. Hold gestures fire once per hold; to repeat, drop the gesture and make it again.
+Scrolling and swiping are **grab and drag**, not flicks: nothing happens until you've held the
+pose still for a moment, so moving your hand around doesn't trigger anything. Each drag locks to
+the first direction you move (up/down or left/right), so a wobbly hand can't flip it, and
+movement after you drop the pose (bringing your hand back) is ignored. Slow movements work.
+The meter (bottom-right cross) shows "hold still to grab", then how far you've dragged. Hold gestures fire once per hold; to repeat, drop the gesture and make it again.
 
 Notes:
 - Scroll and zoom go to the window **under the mouse pointer**; arrow keys go to the **active**
@@ -104,9 +107,12 @@ and index to click.
 
 ## Customizing (`config.json`)
 
-- `two_finger_swipe.scroll_notches`: how far one flick scrolls (default 6 wheel notches).
-- `two_finger_swipe.min_hand_lengths`: how far a flick must travel, in hand lengths (wrist to knuckles); default 0.6. Lower means more sensitive. `palm_swipe.min_hand_lengths` is the same for open-palm swipes (default 1.0).
-- `two_finger_swipe.natural_scrolling`: `true` = touchpad style, `false` = flick up scrolls up.
+- `two_finger_drag.scroll_notches_per_hand_length`: scroll speed: wheel notches per hand length moved (default 10).
+- `two_finger_drag.hold_seconds`: how long to hold ✌️ still to grab (default 0.2). `palm_swipe.hold_seconds` is the same for the open palm (0.3).
+- `two_finger_drag.step_hand_lengths`: left/right distance per step, in hand lengths (default 0.5).
+- `two_finger_drag.momentum`: glide after letting go mid-movement (default on).
+- `two_finger_drag.natural_scrolling`: `true` = phone style (page follows hand), `false` = reversed.
+- `palm_swipe.min_hand_lengths`: how far to move an open palm for a swipe (default 0.8).
 - `two_hand_zoom.step`: how far your hands move per zoom step (smaller means faster zoom).
 - `alt_tab.toggle_gesture` / `auto_close_seconds`.
 - `full_pinch_threshold`: how close the five fingertips must be to count as a pinch for volume / zoom (default 0.4; bigger = easier).
@@ -116,7 +122,7 @@ and index to click.
 
 **Commands** (`"actions"`): map any gesture to a command. Besides the gesture names, you can
 map `finger_on_lips`, `hand_over_mouth`, `swipe_left/right/up/down` (open palm) and `two_finger_left/right`
-(✌️ flicks when Alt-Tab is closed). For example:
+(✌️ dragged left/right when Alt-Tab is closed, one per step). For example:
 
 ```json
 "two_finger_left":  {"type": "hotkey",  "keys": ["alt", "left"]},
@@ -164,7 +170,7 @@ python tests/test_controls.py
 ## Files
 - `hand_viewer.py`: tracking-only viewer (start here)
 - `tracker.py`: gesture control app (commands, HUD, mouse control)
-- `controls.py`: swipes, two-hand zoom, Alt-Tab toggle, smooth scrolling, pinch volume
+- `controls.py`: grab-and-drag (scroll / swipes), two-hand zoom, Alt-Tab toggle, pinch volume
 - `spotify.py`: pointing direction and the "is Spotify visible" check
 - `signs.py`: face signs (finger on lips, hand over mouth) and the mouth finder
 - `hand_model.py`: downloads and loads the hand model

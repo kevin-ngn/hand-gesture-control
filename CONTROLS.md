@@ -11,19 +11,22 @@ others' hands are ignored. The top bar says LOCKED when it isn't you. `--anyone`
 |---|---|---|
 | **Volume slider** | Pinch **all five fingertips together** on **one hand** (🤌), hold briefly, then move the hand **up / down** | Louder / quieter (about 10% per step). Let go of the pinch to stop. |
 | **Zoom** | Pinch **all five fingertips together** on **both hands** (🤌🤌), then pull hands **apart / together** | Zoom in / out (Ctrl + mouse wheel). Let go of either pinch to stop. |
-| **Scroll** | ✌️ index + middle finger, quick **flick up / down** | Scrolls the page (touchpad style: flick up = move down the page) |
+| **Scroll** | ✌️ index + middle finger: **hold still to grab**, then move **up / down** | The page follows your hand (like a phone). Let go mid-movement and it glides on. Drop ✌️ to let go. |
 
 ## Alt-Tab (window switching)
 
 | Step | How to do it |
 |---|---|
 | 1. Open the switcher | Hold up **3 fingers** (index, middle, ring) |
-| 2. Pick a window | **Flick ✌️ left / right** (or swipe an open palm left / right) |
+| 2. Pick a window | **Grab with ✌️, move left / right**: each half hand-length = one window (or swipe an open palm) |
 | 3. Switch to it | Hold up **3 fingers** again |
 
 If your hand leaves the camera for 3 seconds while it's open, it switches automatically.
 
 ## Swipes with an open palm
+
+🖐 Hold your open hand still for a moment to grab, then move it about one hand length.
+One swipe per grab: drop the hand (or make a fist) and grab again for the next one.
 
 | Swipe | What happens |
 |---|---|
@@ -83,7 +86,7 @@ Your registered face is shared by both apps. `--no-boxes` starts without boxes (
 
 - **Top bar:** commands on/off, the gesture it currently sees, camera / tracking frame rate.
 - **Colored banner:** shows the active control (VOLUME, ZOOM, ALT-TAB, SCROLL).
-- **Swipe meter** (bottom-right cross): fills up as you flick, turns green when it fires.
+- **Drag meter** (bottom-right cross): "hold still to grab", then shows which way and how far you are dragging.
 - **Log** (bottom-left): the last commands sent.
 
 ## Optional: mouse mode
@@ -94,5 +97,5 @@ In mouse mode, pinch means click, so the pinch volume slider is turned off.
 ## Spare gestures (no command yet; set one in `config.json` → `"actions"`)
 
 `point` (index only), `gun` (thumb + index "L"), `four` (four fingers, thumb tucked),
-`call_me` (thumb + pinky), `thumbs_up`, `thumbs_down`, and ✌️ flicks left/right while Alt-Tab is closed
+`call_me` (thumb + pinky), `thumbs_up`, `thumbs_down`, and ✌️ drag steps left/right while Alt-Tab is closed
 (`two_finger_left` / `two_finger_right`).

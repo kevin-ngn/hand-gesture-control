@@ -12,6 +12,7 @@ from controls import (  # noqa: E402
     TwoHandZoom,
     two_fingertips,
 )
+from gestures import full_pinch_ratio  # noqa: E402
 from test_gestures import CASES, transform  # noqa: E402
 
 
@@ -156,9 +157,27 @@ def test_smooth_scroller_delivers_everything():
     assert abs(r.scrolled + 6) < 0.06 and s.pending == 0
 
 
+# All five fingertips bunched together ("beak"), upright hand, wrist at the origin.
+TIP = (-0.02, -0.36)
+MCPS = [(-0.06, -0.18), (-0.02, -0.20), (0.02, -0.19), (0.06, -0.16)]
+OFFS = [(-0.012, 0.004), (0.0, -0.012), (0.012, 0.0), (0.008, 0.012)]
+
+
+def _beak():
+    out = [(0.0, 0.0), (-0.05, -0.04), (-0.09, -0.08), (-0.07, -0.22), (TIP[0] - 0.014, TIP[1] + 0.012)]
+    for (mx, my), (ox, oy) in zip(MCPS, OFFS):
+        tx, ty = TIP[0] + ox, TIP[1] + oy
+        out += [(mx, my), (mx + (tx - mx) * 0.4, my + (ty - my) * 0.45),
+                (mx + (tx - mx) * 0.75, my + (ty - my) * 0.75), (tx, ty)]
+    return out
+
+
+BEAK = _beak()
+
+
 def pinching_hand(at):
-    lms = pts("pinch", at)
-    return lms
+    """Full pinch: all five fingertips together."""
+    return [P(x, y) for x, y in transform(BEAK, at=at)]
 
 
 def test_two_hand_zoom():
@@ -182,6 +201,22 @@ def test_two_hand_zoom():
     # let go with one hand -> zoom ends
     evs = [z.update([pinching_hand((0.4, 0.6)), pts("open_palm", (0.6, 0.6))], r)[1] for _ in range(4)]
     assert evs[-1] == "stop" and not z.active
+
+
+def test_full_pinch_ratio_shapes():
+    assert full_pinch_ratio(pinching_hand((0.5, 0.6))) < 0.4
+    assert full_pinch_ratio(pts("pinch", (0.5, 0.6))) > 0.6  # thumb + index only (OK sign)
+    assert full_pinch_ratio(pts("open_palm", (0.5, 0.6))) > 0.5
+    assert full_pinch_ratio(pts("fist", (0.5, 0.6))) == float("inf")
+
+
+def test_thumb_index_pinch_no_longer_triggers():
+    v, z, r = PinchVolume(hold_frames=3), TwoHandZoom(hold_frames=3), FakeRunner()
+    for _ in range(10):
+        assert v.update([pts("pinch", (0.5, 0.6))], r) == (False, None)
+        assert z.update([pts("pinch", (0.4, 0.6)), pts("pinch", (0.6, 0.6))], r) == (False, None)
+    for _ in range(10):  # a fist doesn't either
+        assert v.update([pts("fist", (0.5, 0.6))], r) == (False, None)
 
 
 def test_one_hand_pinch_does_not_zoom():

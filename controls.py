@@ -3,11 +3,11 @@ the Alt-Tab toggle, smooth scrolling and the pinch volume slider.
 
     two-finger swipe   ✌️ flick up/down -> scroll, left/right -> next/previous window
                        while Alt-Tab is open
-    two-hand zoom      pinch thumb+index on BOTH hands, pull apart = zoom in,
+    two-hand zoom      all five fingertips together on BOTH hands, pull apart = zoom in,
                        push together = zoom out
     Alt-Tab toggle     3 fingers opens the switcher (Alt stays held), 3 fingers again
                        switches to the selected window
-    pinch volume       pinch thumb+index on one hand, move up = louder
+    pinch volume       all five fingertips together on one hand, move up = louder
 """
 
 from __future__ import annotations
@@ -20,9 +20,9 @@ from gestures import (
     INDEX_TIP,
     MIDDLE_MCP,
     MIDDLE_TIP,
-    THUMB_TIP,
     SwipeDetector,
-    pinch_ratio,
+    full_pinch_ratio,
+    pinch_point,
 )
 
 OPPOSITE = {
@@ -169,9 +169,10 @@ class SmoothScroller:
 
 
 class TwoHandZoom:
-    """Both hands pinching: the distance between the pinches drives Ctrl+wheel zoom."""
+    """Both hands pinching (all five fingertips together): the distance between the
+    pinches drives Ctrl+wheel zoom."""
 
-    def __init__(self, step=0.08, enter_ratio=0.3, keep_ratio=0.5, hold_frames=3, release_frames=4):
+    def __init__(self, step=0.08, enter_ratio=0.4, keep_ratio=0.55, hold_frames=3, release_frames=4):
         self.step = step  # change in hand distance (frame heights) per zoom step
         self.enter_ratio = enter_ratio
         self.keep_ratio = keep_ratio  # looser while zooming so it doesn't drop out
@@ -184,13 +185,12 @@ class TwoHandZoom:
 
     @staticmethod
     def _pinch_point(lms, aspect):
-        x = (lms[THUMB_TIP].x + lms[INDEX_TIP].x) / 2 * aspect
-        y = (lms[THUMB_TIP].y + lms[INDEX_TIP].y) / 2
-        return x, y
+        x, y = pinch_point(lms)
+        return x * aspect, y
 
     def _distance(self, hands, aspect) -> float | None:
         thr = self.keep_ratio if self.active else self.enter_ratio
-        pinching = [h for h in hands if pinch_ratio(h) < thr]
+        pinching = [h for h in hands if full_pinch_ratio(h) < thr]
         if len(pinching) < 2:
             return None
         (ax, ay), (bx, by) = (self._pinch_point(h, aspect) for h in pinching[:2])
@@ -274,9 +274,9 @@ class AltTabToggle:
 
 
 class PinchVolume:
-    """One hand pinching (thumb + index) acts as a volume slider: move up = louder."""
+    """One hand pinching (all five fingertips together) is a volume slider: move up = louder."""
 
-    def __init__(self, step=0.035, enter_ratio=0.3, keep_ratio=0.5, hold_frames=5, release_frames=4,
+    def __init__(self, step=0.035, enter_ratio=0.4, keep_ratio=0.55, hold_frames=5, release_frames=4,
                  presses_per_step=5):
         self.step = step  # vertical movement (frame heights) per volume step
         self.presses_per_step = presses_per_step  # each Windows volume key press is ~2%
@@ -291,7 +291,7 @@ class PinchVolume:
 
     @staticmethod
     def _y(lms) -> float:
-        return (lms[THUMB_TIP].y + lms[INDEX_TIP].y) / 2
+        return pinch_point(lms)[1]
 
     def stop(self) -> None:
         self.active, self._count, self._misses = False, 0, 0
@@ -299,7 +299,7 @@ class PinchVolume:
     def update(self, hands, runner) -> tuple[bool, str | None]:
         """Returns (active, event) where event is "start" / "stop" when that happens."""
         thr = self.keep_ratio if self.active else self.enter_ratio
-        pinching = [h for h in hands if pinch_ratio(h) < thr]
+        pinching = [h for h in hands if full_pinch_ratio(h) < thr]
         # Exactly one pinching hand: two pinching hands means two-hand zoom.
         hand = pinching[0] if len(pinching) == 1 else None
 

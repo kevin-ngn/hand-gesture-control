@@ -9,8 +9,8 @@ others' hands are ignored. The top bar says LOCKED when it isn't you. `--anyone`
 
 | Control | How to do it | What happens |
 |---|---|---|
-| **Volume slider** | Pinch thumb + index on **one hand**, hold briefly, then move the hand **up / down** | Louder / quieter (about 10% per step). Let go of the pinch to stop. |
-| **Zoom** | Pinch thumb + index on **both hands**, then pull hands **apart / together** | Zoom in / out (Ctrl + mouse wheel). Let go of either pinch to stop. |
+| **Volume slider** | Pinch **all five fingertips together** on **one hand** (🤌), hold briefly, then move the hand **up / down** | Louder / quieter (about 10% per step). Let go of the pinch to stop. |
+| **Zoom** | Pinch **all five fingertips together** on **both hands** (🤌🤌), then pull hands **apart / together** | Zoom in / out (Ctrl + mouse wheel). Let go of either pinch to stop. |
 | **Scroll** | ✌️ index + middle finger, quick **flick up / down** | Scrolls the page (touchpad style: flick up = move down the page) |
 
 ## Alt-Tab (window switching)

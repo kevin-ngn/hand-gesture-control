@@ -105,6 +105,38 @@ def pinch_ratio(lms: Sequence) -> float:
     return _dist(lms[THUMB_TIP], lms[INDEX_TIP]) / hand_size(lms)
 
 
+def _xyz(lm) -> tuple[float, float, float]:
+    if hasattr(lm, "x"):
+        return lm.x, lm.y, getattr(lm, "z", 0.0) or 0.0
+    return lm[0], lm[1], (lm[2] if len(lm) > 2 else 0.0)
+
+
+FINGERTIPS = (THUMB_TIP, INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP)
+_FINGERS = ((INDEX_MCP, INDEX_TIP), (MIDDLE_MCP, MIDDLE_TIP), (13, RING_TIP), (PINKY_MCP, PINKY_TIP))
+
+
+def full_pinch_ratio(lms: Sequence) -> float:
+    """All five fingertips bunched together (a "beak"): distance from the thumb tip to
+    the farthest fingertip, relative to hand size. Small = pinching. Uses depth too, so it works pointing at the camera.
+
+    A fist also brings the tips together, but curled into the palm; that returns
+    infinity (fingertips must reach well out from their knuckles).
+    """
+    pts = [_xyz(lm) for lm in lms]
+    size = max(math.dist(pts[WRIST], pts[MIDDLE_MCP]), 1e-6)
+    reach = sum(math.dist(pts[tip], pts[mcp]) for mcp, tip in _FINGERS) / len(_FINGERS) / size
+    if reach < 0.5:
+        return math.inf
+    # The thumb meets every finger: the farthest fingertip from the thumb tip decides.
+    thumb = pts[THUMB_TIP]
+    return max(math.dist(pts[i], thumb) for i in FINGERTIPS[1:]) / size
+
+
+def pinch_point(lms: Sequence) -> tuple[float, float]:
+    """Centre of the five fingertips (where a full pinch is)."""
+    return (sum(lms[i].x for i in FINGERTIPS) / 5, sum(lms[i].y for i in FINGERTIPS) / 5)
+
+
 def classify(lms: Sequence, pinch_threshold: float = 0.3) -> str | None:
     """Return a gesture name from GESTURES, or None if nothing matches."""
     size = hand_size(lms)

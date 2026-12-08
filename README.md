@@ -65,8 +65,8 @@ The full list is in [CONTROLS.md](CONTROLS.md).
 |---|---|
 | **Scroll** | ✌️ index + middle finger, quick **flick up or down**. Works like a touchpad: flick up to move down the page. Set `natural_scrolling: false` to reverse it. |
 | **Alt-Tab** | Show **3 fingers** to open the window switcher (Alt stays held). **Flick ✌️ left/right** to move between windows. Show **3 fingers again** to switch. |
-| **Zoom** | **Both hands**: pinch thumb + index on each hand, then **pull your hands apart** to zoom in or **push them together** to zoom out. Let go of either pinch to stop. (Ctrl + wheel: browsers, Office, Explorer, Photos.) |
-| **Volume** | Pinch thumb + index on **one hand**, then move it up (louder) or down (quieter), about 10% per step. Let go to stop. |
+| **Zoom** | **Both hands**: pinch all five fingertips together (🤌) on each hand, then **pull your hands apart** to zoom in or **push them together** to zoom out. Let go of either pinch to stop. (Ctrl + wheel: browsers, Office, Explorer, Photos.) |
+| **Volume** | Pinch all five fingertips together (🤌) on **one hand**, then move it up (louder) or down (quieter), about 10% per step. Let go to stop. |
 | **Mute sound** | 🤫 Hold your **index finger up against your lips** ("shh"). Toggles mute. |
 | **Mute microphone** | ✋ **Cover your mouth with a flat hand**. Toggles the mic for every app (Windows). |
 | **Open / hide Spotify** | 🤘 index + pinky (hold). Opens Spotify or brings it to the front; if it is already in front, hides it. |
@@ -109,6 +109,7 @@ and index to click.
 - `two_finger_swipe.natural_scrolling`: `true` = touchpad style, `false` = flick up scrolls up.
 - `two_hand_zoom.step`: how far your hands move per zoom step (smaller means faster zoom).
 - `alt_tab.toggle_gesture` / `auto_close_seconds`.
+- `full_pinch_threshold`: how close the five fingertips must be to count as a pinch for volume / zoom (default 0.4; bigger = easier).
 - `pinch_volume.step`: how far you move per volume step (smaller = faster). `presses_per_step`: volume key presses per step (each is ~2%; default 5 = ~10%). `enabled: false` turns it off.
 - `spotify_pointing.hold_seconds`: how long to hold a point (default 0.5). `enabled: false` turns it off.
 - `face_signs.hold_seconds`: how long to hold a mute sign (default 0.4). `enabled: false` turns both off.

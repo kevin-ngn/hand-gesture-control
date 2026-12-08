@@ -169,6 +169,8 @@ def main() -> int:
 
     stabilizer = GestureStabilizer(cfg.get("hold_frames", 6), cfg.get("cooldown_seconds", 1.0))
     pinch_threshold = cfg.get("pinch_threshold", 0.3)
+    # Volume and zoom need ALL five fingertips together (harder to do by accident).
+    full_pinch = cfg.get("full_pinch_threshold", 0.4)
 
     two_finger = (
         SwipeTracker([tf_cfg.get("gesture", "peace")], two_fingertips,
@@ -186,10 +188,10 @@ def main() -> int:
     )
     alt_tab = AltTabToggle(alt_cfg.get("auto_close_seconds", 3)) if alt_cfg.get("enabled", True) else None
     alt_gesture = alt_cfg.get("toggle_gesture", "three")
-    zoom = TwoHandZoom(zoom_cfg.get("step", 0.08), pinch_threshold) if zoom_cfg.get("enabled", True) else None
+    zoom = TwoHandZoom(zoom_cfg.get("step", 0.08), full_pinch) if zoom_cfg.get("enabled", True) else None
     # In mouse mode a pinch is a click, so the pinch volume slider is off there.
     volume = (
-        PinchVolume(vol_cfg.get("step", 0.035), pinch_threshold, hold_frames=vol_cfg.get("hold_frames", 5),
+        PinchVolume(vol_cfg.get("step", 0.035), full_pinch, hold_frames=vol_cfg.get("hold_frames", 5),
                     presses_per_step=vol_cfg.get("presses_per_step", 5))
         if vol_cfg.get("enabled", True) and mouse is None
         else None

@@ -232,7 +232,13 @@ The tests use synthetic hands, so they need no camera.
 - `actions.py`: sends keys / scroll / clicks and runs configured actions
 - `config.json`: your gesture → action mappings
 
-## Credits and licences
+## Licence
+
+This project is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0),
+see [LICENSE](LICENSE). You may use, change and share it; if you share a changed version,
+or run it as a service for others, you must publish your source code under the same licence.
+
+## Credits
 
 - Hand tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0); the
   hand model is downloaded from Google on first run.

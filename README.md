@@ -1,27 +1,80 @@
 # Hand Gesture Control
 
-Tracks your hand through the webcam (MediaPipe Hand Landmarker) and runs an action
-whenever you make a gesture: media keys, shortcuts, shell commands, scrolling, or
-moving the mouse pointer with your finger.
+**Control your Windows PC with hand gestures through an ordinary webcam.** No special
+hardware, no gloves, no cloud: everything runs locally on your computer.
 
-## Setup
+Make a ✌️ and move it to scroll, pinch to change the volume or zoom, hold a finger to your
+lips to mute, point to skip Spotify tracks. The app watches your hands with Google's
+MediaPipe hand tracking (21 points per hand, up to two hands), recognises the hand shape
+and movement, and presses the matching keys for you.
+
+![The tracker window: hands, face and gesture shown live](docs/tracker.png)
+
+## What it can do
+
+| | |
+|---|---|
+| **Scroll** | Grab with ✌️ and drag up / down: the page follows your hand like on a phone |
+| **Switch windows** | 3 fingers opens Alt-Tab, drag ✌️ left / right to pick, 3 fingers to switch |
+| **Volume** | Pinch all five fingertips (🤌) and move up / down |
+| **Zoom** | 🤌 with both hands, pull apart / push together |
+| **Mute sound** | 🤫 finger on your lips |
+| **Mute microphone** | ✋ hand over your mouth, with an on-screen "Microphone off / on" popup |
+| **Spotify** | 🤘 opens / hides it; point left / right / up for previous / next / play-pause |
+| **Swipes** | Open palm: arrow keys (slides, photos), Task View, show desktop |
+| **Anything else** | Map gestures to your own keys, shortcuts or programs in `config.json` |
+
+Plus: labelled boxes around hands, phones, earrings and faces (your registered face is
+labelled ADMIN), and a pin button to keep the window on top. The full list of gestures is in [CONTROLS.md](CONTROLS.md).
+
+## How it works
+
+1. **Camera**: frames are read in a background thread at 30 fps.
+2. **Hand tracking**: MediaPipe's hand landmarker finds 21 joints per hand on a shrunk copy
+   of each frame (fast), and the results are drawn on the full-size picture.
+3. **Gestures**: which fingers are straight, how far fingertips are from each other and
+   where the hand moves are turned into gestures. Distances are measured in hand lengths,
+   so it works whether you sit close to the camera or far away.
+4. **Safety against accidents**: every command needs a deliberate action: hold a pose still
+   to "grab" before dragging, hold a sign for half a second, all five fingertips for a pinch.
+   Scrolling and swiping lock to one direction per drag and ignore your hand moving back.
+5. **Faces**: OpenCV's YuNet model finds faces for the mute signs (which need to know where
+   your mouth is), and SFace recognises your registered face for the ADMIN label.
+6. **Actions**: keys and scrolling go through pyautogui; volume, media and microphone use
+   Windows' own audio controls.
+
+**Privacy**: video never leaves your computer and nothing is recorded. Your registered face
+is stored only as numbers in `models/admin_face.npy` on your PC, which is never uploaded.
+
+## Quick start (Windows)
+
+You need a webcam and [Python 3.12](https://www.python.org/downloads/) (or
+`winget install Python.Python.3.12`). In PowerShell:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+git clone https://github.com/kevin-ngn/hand-gesture-control.git
+cd hand-gesture-control
+py -3.12 -m pip install -r requirements.txt
+py -3.12 tracker.py
 ```
 
-The hand model (~8 MB) downloads into `models/` the first time you run it.
+The first start downloads the hand and face models (about 50 MB). Press `c` to pause
+commands and `q` to quit. Optionally press `e` while you're alone in front of the camera
+to register your face, so its box is labelled ADMIN.
+
+Not sure yet? `py -3.12 hand_viewer.py` only shows the tracking and never sends any input,
+and `py -3.12 tracker.py --dry-run` shows what each gesture would do without doing it.
+
+macOS and Linux mostly work too (see [OS notes](#os-notes)); the mic mute, Spotify and
+popup features are Windows-only.
 
 ## Step 1: see your hands tracked
 
 ```bash
-python hand_viewer.py
+py -3.12 hand_viewer.py
 ```
 
-This opens a live window that tracks up to two hands and draws the 21 joints of each one,
-with a separate color for each finger. Each hand is labeled Left or Right. A side panel shows
+This opens a live window that tracks up to two hands and draws the 21 joints of each one. Each hand is labeled Left or Right. A side panel shows
 which fingers are up, the pinch distance and the recognized gesture, and fingertip trails
 show how your fingers move. It runs no actions, so it's safe to just play with.
 
@@ -48,8 +101,8 @@ The object model is Ultralytics YOLOE (AGPL-3.0), exported to ONNX so it runs wi
 ## Step 2: control your PC with gestures
 
 ```bash
-python tracker.py --dry-run      # try it first: shows what would happen, sends nothing
-python tracker.py                # real commands
+py -3.12 tracker.py --dry-run      # try it first: shows what would happen, sends nothing
+py -3.12 tracker.py                # real commands
 ```
 
 In the window: `c` turns commands on/off (handy when you need your hands for something
@@ -88,11 +141,6 @@ Notes:
   detector. Hold the sign for about half a second (an orange "hold to mute" bar fills up);
   it fires once, so take your hand away before doing it again. Open-palm swipes are paused
   while your hand is up by your face, so reaching for your mouth doesn't swipe.
-- **Only the ADMIN gives commands.** The app checks faces all the time; commands only work
-  while your registered face is in view (it remembers you for 3 seconds, e.g. while your
-  hand covers your mouth). If other people are in view, only the hands nearest your face
-  count. The top bar shows **LOCKED: ...** with the reason otherwise. Register with `e`;
-  start with `--anyone` (or set `"admin_only": false`) to let everyone use it.
 - A **microphone popup** appears at the bottom of the screen whenever the mic is muted or
   unmuted, by the sign or any other way (headset button, Windows, another app). It stays on
   top, doesn't take focus and clicks go through it. `mic_popup.enabled: false` turns it off.
@@ -102,7 +150,7 @@ Notes:
 
 ### Mouse mode (optional)
 
-`python tracker.py --mouse`: point with your index finger to move the cursor, and pinch thumb
+`py -3.12 tracker.py --mouse`: point with your index finger to move the cursor, and pinch thumb
 and index to click.
 
 ## Customizing (`config.json`)
@@ -163,9 +211,11 @@ pyautogui's fail-safe is on: slamming the real mouse into a screen corner aborts
 ## Tests
 
 ```bash
-python tests/test_gestures.py
-python tests/test_controls.py
+py -3.12 -m pip install pytest
+py -3.12 -m pytest tests
 ```
+
+The tests use synthetic hands, so they need no camera.
 
 ## Files
 - `hand_viewer.py`: tracking-only viewer (start here)
@@ -174,9 +224,19 @@ python tests/test_controls.py
 - `spotify.py`: pointing direction and the "is Spotify visible" check
 - `signs.py`: face signs (finger on lips, hand over mouth) and the mouth finder
 - `hand_model.py`: downloads and loads the hand model
-- `camera.py`: threaded 60 fps webcam capture, process priority
-- `detectors.py`: identification boxes (objects, admin face), window pin
+- `camera.py`: threaded webcam capture, process priority
+- `detectors.py`: identification boxes (objects, faces), window pin
+- `mic.py`: Windows microphone mute and the on-screen popup
 - `detectors/`: the object model; `tools/build_object_model.py` rebuilds it
-- `gestures.py`: gesture classification from landmarks, swipe detection, debouncing
+- `gestures.py`: gesture classification from landmarks, five-finger pinch, debouncing
 - `actions.py`: sends keys / scroll / clicks and runs configured actions
 - `config.json`: your gesture → action mappings
+
+## Credits and licences
+
+- Hand tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0); the
+  hand model is downloaded from Google on first run.
+- Face detection and recognition: [OpenCV Zoo](https://github.com/opencv/opencv_zoo) YuNet and
+  SFace (downloaded on first run).
+- Object boxes: Ultralytics [YOLOE](https://github.com/ultralytics/ultralytics), exported to
+  ONNX in `detectors/objects_yoloe.onnx`. That model is licensed **AGPL-3.0**.

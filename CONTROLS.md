@@ -2,9 +2,6 @@
 
 Run `py -3.12 tracker.py`. Every gesture is mirrored like a mirror: your right is the screen's right.
 
-**Only the ADMIN (your registered face) can give commands.** Your face must be in view;
-others' hands are ignored. The top bar says LOCKED when it isn't you. `--anyone` turns this off.
-
 ## Moving controls (follow your hand)
 
 | Control | How to do it | What happens |

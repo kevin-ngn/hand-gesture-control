@@ -11,9 +11,6 @@
   "pinch_threshold": 0.3,
   "full_pinch_threshold": 0.4,
 
-  "admin_only": true,
-  "admin_memory_seconds": 3,
-
   "identification_boxes": {
     "enabled": true
   },
